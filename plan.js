@@ -1,6 +1,6 @@
 // Horario del día, orden de paradas y generador de itinerarios.
-import { dist, isNJ, GATES, CROSS } from './router.js?v=7';
-import { lang, weekday } from './i18n.js?v=7';
+import { dist, isNJ, GATES, CROSS } from './router.js?v=8';
+import { lang, weekday } from './i18n.js?v=8';
 
 // comidas: ventana de inicio [desde, hasta], hora ideal y desde cuándo tiene sentido sentarse
 export const MEAL = { desayuno: { a: 360, z: 660, ideal: 540, min: 0 }, almuerzo: { a: 660, z: 930, ideal: 765, min: 705 }, antojo: { a: 930, z: 1020, ideal: 960, min: 930 }, cena: { a: 1020, z: 1350, ideal: 1140, min: 1080 } };
@@ -25,6 +25,9 @@ export function applyStay(t) {
   if (dt != null && y.dl) { if (dt < 240 && n > 1) { last--; dt += 1440; } t.days[last].stops.push(...(H ? [{ id: 'bag', role: 'bag', ...H, m: 15 }] : []), { id: 'dep', role: 'dep', p: y.dl, fix: dt, lead: y.intl === false ? 120 : 180, m: 0 }); }
   return t;
 }
+// cuánto cuesta: entrada por adulto, o rango por persona según el nivel de precio del restaurante
+export const RNG = { 1: [8, 15], 2: [15, 30], 3: [30, 60], 4: [60, 120] };
+export const cost = p => p.t === 'c' ? (p.c === 1 ? 'Hasta USD 15 por persona' : p.c === 4 ? 'Más de USD 60 por persona' : RNG[p.c] ? `USD ${RNG[p.c][0]} a ${RNG[p.c][1]} por persona` : '') : p.t === 'a' || p.t === 'h' ? '' : p.pt || (p.pr ? (p.pf === 1 ? `Desde USD ${p.pr}` : p.pf === 2 ? `USD ${p.pr} sugeridos` : `USD ${p.pr}`) : p.c ? 'Con entrada' : p.c === 0 ? 'Gratis' : '');
 export const real = d => d.stops.filter(s => !s.role);
 
 export class Planner {

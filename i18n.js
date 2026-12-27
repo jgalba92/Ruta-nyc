@@ -10,7 +10,7 @@ const intl = o => { const k = lang + JSON.stringify(o); return F[k] ||= new Intl
 export const range = (a, b) => `${a} ${{ en: 'to', fr: 'à' }[lang] || 'a'} ${b}`;
 export const weekday = (iso, w = 'long') => intl({ weekday: w }).format(day(iso)).replace(/\.$/, '');
 export const shortDate = iso => intl({ weekday: 'short', day: 'numeric', month: 'short' }).format(day(iso)).replace(/^(\p{L}+)\./u, '$1');
-export const firstLang = () => { let s; try { s = localStorage.getItem('ruta-nyc-lang'); } catch {} if (Object.hasOwn(LANGS, s ?? '')) return s; const b = (navigator.languages || [navigator.language || 'es']).map(x => x.slice(0, 2)); return Object.hasOwn(LANGS, b[0]) ? b[0] : Object.hasOwn(LANGS, 'en') ? 'en' : 'es'; };
+export const firstLang = () => { let s; try { s = localStorage.getItem('ruta-nyc-lang'); } catch {} if (Object.hasOwn(LANGS, s ?? '')) return s; const b = (navigator.languages || [navigator.language || 'es']).map(x => x.slice(0, 2)); return Object.hasOwn(LANGS, b[0]) ? b[0] : 'es'; };
 export async function setLang(l, save) {
   if (!Object.hasOwn(LANGS, l)) l = 'es';
   const d = l === 'es' ? null : await fetch(`data/${l}.json`).then(r => { if (!r.ok) throw 0; return r.json(); });
@@ -20,7 +20,7 @@ export async function setLang(l, save) {
 }
 export function tr(s) {
   if (!D || !s) return s; const c = memo.get(s); if (c != null) return c;
-  const o = one(s) ?? parts(s); if (memo.size > 6000) memo.clear(); memo.set(s, o); return o;
+  const o = one(s) ?? parts(s); if (o === s && globalThis.__miss) globalThis.__miss.add(s); if (memo.size > 6000) memo.clear(); memo.set(s, o); return o;
 }
 function one(s) {
   if (D.has(s)) return D.get(s);

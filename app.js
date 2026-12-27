@@ -1,10 +1,10 @@
-import { Router, dist, nyEpoch, CROSS } from './router.js?v=7';
-import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR } from './plan.js?v=7';
-import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=7';
-import { paint } from './mosaic.js?v=7';
-import { mapStyle } from './mapstyle.js?v=7';
-import { only, publicCopy, tripText, tripImage } from './share.js?v=7';
-import { tripPDF } from './pdf.js?v=7';
+import { Router, dist, nyEpoch, CROSS } from './router.js?v=8';
+import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=8';
+import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=8';
+import { paint } from './mosaic.js?v=8';
+import { mapStyle } from './mapstyle.js?v=8';
+import { only, publicCopy, tripText, tripImage } from './share.js?v=8';
+import { tripPDF } from './pdf.js?v=8';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,7 +46,8 @@ const KEY = 'ruta-nyc';
 let store = { v: 1, cur: null, trips: {} };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s?.trips) { store = s; store.trips = Object.assign(Object.create(null), s.trips); } } catch {}
 store.trips = Object.assign(Object.create(null), store.trips);
-const [NET, CAT] = await Promise.all(['data/subway.json', 'data/places.json'].map(u => fetch(u).then(r => r.json())));
+const [NET, CAT, GRD] = await Promise.all(['data/subway.json', 'data/places.json', 'data/grades.json'].map(u => fetch(u).then(r => r.json())));
+for (const p of CAT.P) if (own(GRD.cat, p.id)) p.gr = GRD.cat[p.id];
 const R = new Router(NET, CAT.close), PL = new Planner(CAT, R);
 const trip = () => store.trips[store.cur];
 /* fotos con licencia libre de Wikimedia Commons */
@@ -60,7 +61,14 @@ const CUI = { 'coffee shop': 'café', burger: 'hamburguesas', pizza: 'pizza', ch
 const kindTxt = p => { const k = (p.k || '').split(' '), x = own(CUI, p.k) ? CUI[p.k] : k.map(w => own(CUI, w) ? CUI[w] : '').filter(Boolean)[0]; return x ? x[0].toUpperCase() + x.slice(1) : ''; };
 // lo esencial de un sitio en una línea: qué se pide o qué es, precio y horario
 const brief = p => p.t === 'c' ? (p.o ? `Pide: ${p.o}` : kindTxt(p)) : p.d || kindTxt(p);
-const facts = p => [p.t === 'c' ? '$'.repeat(p.c || 0) : p.t !== 'a' && p.t !== 'h' && PL.by[p.p || p.id] ? (p.c ? 'Con entrada' : 'Gratis') : '', hoursTxt(p)].filter(Boolean).join(', ');
+const facts = p => { const u = PL.by[p.p || p.id], c = u ? cost(p) : ''; return [p.t === 'c' ? '$'.repeat(p.c || 0) : c, hoursTxt(p)].filter(Boolean).join(', '); };
+// letra de la inspección sanitaria de la ciudad: A es la mejor
+const badge = p => /^[ABC]$/.test(p.gr?.[0] || '') ? `<i class="gr g${p.gr[0]}" title="Sanidad ${p.gr[0]}">${p.gr[0]}</i>` : '';
+const hrs = p => { if (p.al) return ['Abierto siempre, es al aire libre']; const L = [], f = v => v[0] === 0 && v[1] === 24 ? 'Abierto 24 horas' : range(fmt(v[0] * 60), fmt(v[1] * 60)); if (p.h) { const b = p.h['*'] || Object.values(p.h)[0]; L.push(f(b)); const g = {}; for (const k in p.h) if (k !== '*' && !p.x?.includes(+k) && f(p.h[k]) !== f(b)) (g[f(p.h[k])] ||= []).push(weekday(addDays('2027-01-03', +k), 'short')); for (const k in g) L.push(`${g[k].join(', ')}: ${k}`); }
+  if (p.x?.length) L.push(`Cierra: ${p.x.map(d => weekday(addDays('2027-01-03', d), 'short')).join(', ')}`); const D = trip() ? dates(trip()) : []; for (const k in p.xd || {}) if (D.includes(k)) L.push(p.xd[k] === 0 ? `Cerrado el ${dayName(k)}` : `${dayName(k)}: ${f(p.xd[k])}`); return L; };
+const sheetFacts = p => { const u = PL.by[p.p || p.id], c = cost(u ? p : { ...p, c: null }), H = hrs(p), host = p.w && p.w.replace(/^https?:\/\/(www\.)?/, '').split('/')[0], g = p.gr, row = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
+  if (p.t === 'a' || p.t === 'h') return p.w ? `<dl class="ft">${row('Página', `<a href="${h(p.w)}" target="_blank" rel="noopener" data-raw>${h(host)}</a>`)}</dl>` : '';
+  return `<dl class="ft">${row('Horario', H.length ? H.map(x => `<span>${h(x)}</span>`).join('') : `<span>${p.w ? 'Confírmalo en su página' : 'Confírmalo en Google Maps'}</span>`)}${row('Costo', c && `<span>${p.t !== 'c' && p.pr ? `${c} por adulto` : c}</span>`)}${p.t === 'c' ? row('Sanidad', g ? `<span>${badge(p)}${g[0] === 'A' ? ' La mejor calificación' : g[0] === 'B' ? ' Intermedia, A es la mejor' : g[0] === 'C' ? ' La más baja de las tres' : ' Calificación pendiente'}</span>${g[1] ? `<span class="muted">Inspección del ${dayName(g[1])} ${g[1].slice(0, 4)}</span>` : ''}` : u ? '<span class="muted">La ciudad no publica letra para este local</span>' : '') : ''}${row('Página', host && `<a href="${h(p.w)}" target="_blank" rel="noopener" data-raw>${h(host)}</a>`)}</dl>`; };
 let openDay = null, tab = 'viaje', filter = 'all', showNet = false, netAuto = false, me = null, undoState = null, alertsAt = 0;
 let saveOK = true;
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); saveOK = true; } catch { if (saveOK) toast('No se pudo guardar en este navegador. Comparte el enlace para no perder cambios.'); saveOK = false; } };
@@ -178,7 +186,7 @@ function legHTML(leg, a, b, dest, via) {
   const head = leg.far ? '<span class="tm">Sin metro directo</span>' : walk ? `<span class="tm">${leg.nj ? 'Cruce del Hudson y a pie' : 'A pie'}, ${dur(leg.min)}</span>` : `<span>${leg.rides.map(r => bullet(r.r)).join(' ')}</span><span class="tm">${dur(leg.min)}</span><span>${h(NET.S[leg.rides[0].from][0])} a ${h(NET.S[leg.rides.at(-1).to][0])}</span>`;
   return `<li class="lg${walk ? ' walk' : ''}" style="--c:${c}"><details><summary>${head}${wn.length ? '<span class="al">Cambio de servicio</span>' : ''}<u>Ver ruta</u></summary>${legSteps(leg, dest)}${via ? `<div class="msg">${h(via)}</div>` : ''}${warnHTML(leg)}<div class="btns" style="margin-bottom:12px"><button class="b s" data-a="gdir" data-x="${a}" data-y="${b}" data-w="${walk ? 1 : ''}" data-n="${h(dest)}">Ver en Google Maps</button></div></details></li>`;
 }
-const placeRow = (p, sub, act, btn) => { const b = brief(p), f = facts(p); return `<div class="row">${thumb(p)}<button class="g" ${act}><b>${h(p.n)}</b>${b ? `<small class="br">${h(b)}</small>` : ''}<small>${[sub, f].filter(Boolean).join('. ')}</small></button>${btn || ''}</div>`; };
+const placeRow = (p, sub, act, btn) => { const b = brief(p), f = facts(p); return `<div class="row">${thumb(p)}<button class="g" ${act}><b>${h(p.n)} ${badge(p)}</b>${b ? `<small class="br">${h(b)}</small>` : ''}<small>${[sub, f].filter(Boolean).join('. ')}</small></button>${btn || ''}</div>`; };
 
 const OUTA = { jfk: 'Toma el AirTrain JFK en tu terminal hasta Jamaica (USD 8.75) y ahí sigue en metro.', lga: 'Toma el bus Q70 LaGuardia Link, gratis, hasta Jackson Hts-Roosevelt Av y ahí sigue en metro.', ewr: 'Toma el AirTrain hasta la estación del tren y NJ Transit hasta Penn Station.' };
 /* ---------- pestaña Viaje ---------- */
@@ -207,6 +215,11 @@ function eatRow(i, S) {
   const m = PL.meals(trip(), i, S);
   return `<div class="eat">${stepper(m.n, 'meals', i)}${m.want.map(k => m.have.includes(k) ? `<span class="ml">${I.check}${MN[k][0]}</span>` : `<button class="ml" data-a="meal" data-i="${i}" data-k="${k}">Elegir ${MN[k][0].toLowerCase()}</button>`).join('')}${m.miss.length > 1 ? `<button class="b s" data-a="meals-fill" data-i="${i}">Ponerlas por mí</button>` : ''}${m.late.length ? `<span class="muted">Sin ${m.late.map(k => MN[k][0].toLowerCase()).join(' ni ')}, este día empieza a las ${fmt(m.go)}</span>` : ''}${m.early.length ? `<span class="muted">Sin ${m.early.map(k => MN[k][0].toLowerCase()).join(' ni ')}, este día termina a las ${fmt(m.fin)}</span>` : ''}</div>`;
 }
+// lo que cuesta el día por persona, sin transporte ni compras
+function dayCost(d) {
+  let e = 0, from = false, a = 0, b = 0, un = 0; for (const s of real(d)) { const p = PL.full(s); if (p.t === 'c') { if (PL.by[p.p] && RNG[p.c]) { a += RNG[p.c][0]; b += RNG[p.c][1]; } else un++; } else if (p.pr) { e += p.pr; from ||= !!p.pf; } }
+  const L = []; if (e) L.push(from ? `Entradas: desde USD ${e} por adulto` : `Entradas: USD ${e} por adulto`); if (b) L.push(`Comida: entre USD ${a} y ${b} por persona`); return L.length ? `<div class="msg"><b>Costo aproximado del día</b>${L.map(x => `<span>${x}</span>`).join('<br>')}${un ? `<br><small>${plural(un, 'restaurante', 'restaurantes')} sin precio conocido</small>` : ''}</div>` : '';
+}
 function dayBody(i, S) {
   const t = trip(), d = t.days[i], iso = addDays(t.start, i), out = PL.from(t, d), last = i === t.days.length - 1, y = t.stay || {}; let cur = out, html = '', num = 0;
   const tip = w => dayTips(i).filter(x => !!x.w === w).map(x => `<div class="msg${x.w ? ' warn' : ''}"><b>${h(x.t)}</b>${h(x.x)} <a href="${h(x.u)}" target="_blank" rel="noopener">${h(x.s)}</a></div>`).join('');
@@ -223,7 +236,7 @@ function dayBody(i, S) {
     }
     if (r.leg) html += legHTML(r.leg, cur, PL.start(p), p.v ? (p.t === 'a' ? 'la conexión al aeropuerto' : 'Castle Clinton, en Battery Park') : p.n, p.v?.[2]);
     cur = PL.end(p);
-    html += `<li class="st" data-j="${j}" style="--c0:${lastC(r.leg)};--c1:${colr(nx)}">${tile(p.t, '', ++num)}<button class="go" data-a="stop" data-i="${i}" data-j="${j}"><span class="t">${fmt(r.beg)}${d.stops[j].fix != null ? '<em>Hora fija</em>' : d.stops[j].eat ? `<em>${MN[d.stops[j].eat][0]}</em>` : ''}</span><span class="n">${h(p.n)}</span><span class="a">${h(p.a)}${p.m ? `, ${dur(p.m)}` : ''}</span>${p.t === 'c' && p.o ? `<span class="a">Pide: ${h(p.o)}</span>` : ''}</button>${own(CAT.F, p.f) ? `<button class="pic" data-a="stop" data-i="${i}" data-j="${j}" tabindex="-1" aria-hidden="true">${thumb(p)}</button>` : ''}<span class="grip" title="Arrastra para mover" aria-hidden="true">${I.grip}</span></li>`;
+    html += `<li class="st" data-j="${j}" style="--c0:${lastC(r.leg)};--c1:${colr(nx)}">${tile(p.t, '', ++num)}<button class="go" data-a="stop" data-i="${i}" data-j="${j}"><span class="t">${fmt(r.beg)}${d.stops[j].fix != null ? '<em>Hora fija</em>' : d.stops[j].eat ? `<em>${MN[d.stops[j].eat][0]}</em>` : ''}</span><span class="n">${h(p.n)} ${badge(p)}</span><span class="a">${h(p.a)}${p.m ? `, ${dur(p.m)}` : ''}</span>${PL.by[p.p] && cost(p) ? `<span class="a">${cost(p)}</span>` : ''}${p.t === 'c' && p.o ? `<span class="a">Pide: ${h(p.o)}</span>` : ''}</button>${own(CAT.F, p.f) ? `<button class="pic" data-a="stop" data-i="${i}" data-j="${j}" tabindex="-1" aria-hidden="true">${thumb(p)}</button>` : ''}<span class="grip" title="Arrastra para mover" aria-hidden="true">${I.grip}</span></li>`;
     let notes = (d.stops[j].note ? `<div class="msg">${h(d.stops[j].note)}</div>` : '') + r.w.map(w => `<div class="msg ${w[0] === 'bad' ? 'bad' : ''}">${h(w[1])}</div>`).join('');
     if ((d.stops[j].fix != null || r.w.some(w => w[0] === 'info')) && p.t !== 'a' && p.t !== 'h') notes += `<button class="b s" data-a="near" data-i="${i}" data-j="${j}">Qué hay cerca mientras llega la hora</button>`;
     if (notes) html += `<li class="nt" style="--c:${colr(nx)}">${notes}</li>`;
@@ -233,7 +246,7 @@ function dayBody(i, S) {
   return `<div class="dh"><h2>${h(d.title || 'Día libre')}</h2><p>${dayName(iso)}${k ? `. ${plural(k, 'parada', 'paradas')}, termina ${fmt(S.end)}` : ''}</p></div>${b ? `<div class="msg bad"><b>${plural(b, 'parada', 'paradas')} por revisar</b>Puedo cambiar el orden y pasar a imperdibles lo que no quepa.<div class="btns" style="margin-top:8px"><button class="b s" data-a="fit" data-i="${i}">Acomodar este día</button></div></div>` : ''}${ask ? `<div class="msg">Falta elegir el aeropuerto para calcular el trayecto y la hora de salida.<div class="btns" style="margin-top:8px"><button class="b s" data-a="dates">Elegir aeropuerto</button></div></div>` : ''}${d.note ? `<div class="msg">${h(d.note)}</div>` : ''}${tip(true)}
   <div class="btns" style="margin-top:12px"><button class="b s p" data-a="add-to" data-i="${i}">${I.plus}Agregar parada</button><button class="b s" data-a="day-set" data-i="${i}">Editar día</button><button class="b s" data-a="share-day" data-i="${i}">${I.share}Compartir o PDF</button>${k > 2 ? `<button class="b s" data-a="opt" data-i="${i}">Ordenar por cercanía</button>` : ''}</div>
   ${eatRow(i, S)}
-  ${d.stops.length ? `<ol class="strip" data-i="${i}">${html}</ol><p class="muted">${dur(S.travel)} de trayectos en total. Los tiempos son aproximados.</p>` : `<p style="margin:18px 0">Este día está vacío. Agrega una parada o usa un plan listo de Explorar.</p>`}${tip(false)}
+  ${d.stops.length ? `<ol class="strip" data-i="${i}">${html}</ol>${dayCost(d)}<p class="muted">${dur(S.travel)} de trayectos en total. Los tiempos son aproximados.</p>` : `<p style="margin:18px 0">Este día está vacío. Agrega una parada o usa un plan listo de Explorar.</p>`}${tip(false)}
   <div class="near">${near.length ? `<h3>Imperdibles cerca de esta ruta</h3>${near.slice(0, 8).map(([s, f]) => { const p = PL.full(s); return placeRow(p, `A ${dur(f.m / 75)} a pie de ${h(f.s.n)}`, `data-a="saved" data-id="${s.id}"`, `<button class="b s" data-a="sv-add" data-id="${s.id}" data-i="${i}">Agregar</button>`); }).join('')}` : ''}</div>${nxt ? `<button class="b w" data-a="day" data-i="${i + 1}">Ver el ${dayName(nxt)}</button>` : ''}`;
 }
 /* comidas: sugiere sitios abiertos y cercanos a esa hora */
@@ -347,7 +360,7 @@ const kind = p => { const v = p.osm_value, k = p.osm_key; return /hotel|hostel|g
 const ph2 = f => { const p = f.properties, st = [p.housenumber, p.street].filter(Boolean).join(' '); return { n: p.name || st, a: [p.name ? st : '', p.district || p.city].filter(Boolean).join(', ') || p.city || 'Nueva York', ll: [+f.geometry.coordinates[1].toFixed(5), +f.geometry.coordinates[0].toFixed(5)], t: kind(p) }; };
 // índice propio: hoteles, comida y atracciones de OpenStreetMap. Se carga aparte para no frenar el arranque.
 let IDX = null, idxP = null;
-const loadIdx = () => idxP ||= fetch('data/osm.json').then(r => r.json()).then(j => IDX = j.P.map(([n, a, y, x, t, g, nj]) => ({ n, a, ll: [(y + 4000000) / 1e5, (x - 7400000) / 1e5], t, k: g, nj, q: norm(n), w: norm(`${n} ${a} ${g}`) }))).catch(() => { idxP = null; });
+const loadIdx = () => idxP ||= fetch('data/osm.json').then(r => r.json()).then(j => IDX = j.P.map(([n, a, y, x, t, g, nj], i) => ({ gr: t === 'c' && j.up === GRD.osm && GRD.idx[i] !== '-' ? [GRD.idx[i]] : undefined, n, a, ll: [(y + 4000000) / 1e5, (x - 7400000) / 1e5], t, k: g, nj, q: norm(n), w: norm(`${n} ${a} ${g}`) }))).catch(() => { idxP = null; });
 const ES = { hamburguesa: 'burger', hamburguesas: 'burger', pollo: 'chicken', colombiana: 'colombian', colombiano: 'colombian', colombianos: 'colombian', italiana: 'italian', italiano: 'italian', china: 'chinese', chino: 'chinese', mexicana: 'mexican', mexicano: 'mexican', japonesa: 'japanese', japones: 'japanese', coreana: 'korean', coreano: 'korean', india: 'indian', francesa: 'french', peruana: 'peruvian', carne: 'steak', mariscos: 'seafood', helado: 'ice cream', helados: 'ice cream', postre: 'dessert', postres: 'dessert', panaderia: 'bakery', donas: 'donut', desayuno: 'breakfast', cafeteria: 'cafe', libreria: 'books', juguetes: 'toys', museo: 'museum', museos: 'museum', parque: 'park', teatro: 'theatre', cine: 'cinema', mirador: 'viewpoint', biblioteca: 'library', tacos: 'taco', restaurantes: '', restaurante: '', cerca: '', de: '', en: '', comida: '' };
 const nearSt = ll => { let b = null, m = 1e9; for (const k in NET.S) { const d = dist(ll, stLL(k)); if (d < m) { m = d; b = NET.S[k][0]; } } return b; };
 const withA = p => p.a ? p : { ...p, a: `Cerca de la estación ${nearSt(p.ll)}` };
@@ -446,12 +459,8 @@ sheet.addEventListener('click', e => { if (e.target === sheet) close(); });
 sheet.addEventListener('close', () => { if (gift) { gift = null; history.replaceState(null, '', location.pathname); } });
 const dayOpts = sel => trip().days.map((d, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${dayName(addDays(trip().start, i))}${d.title ? ', ' + h(d.title) : ''}</option>`).join('');
 function info(p) {
-  const hr = p.h, l = [];
-  if (hr) { const v = Object.values(hr); const f = x => range(fmt(x[0] * 60), fmt(x[1] * 60)); l.push(v[0][0] === 0 && v[0][1] === 24 ? 'Abre 24 horas' : `Horario habitual ${f(hr['*'] || v[0])}`); }
-  if (p.x) l.push(`Cierra ${p.x.map(d => weekday(addDays('2027-01-03', d))).join(' y ')}`);
-  if (p.t === 'c' && !p.c && kindTxt(p)) l.push(kindTxt(p)); if (p.t === 'c' && p.c) l.push(`Precio ${'$'.repeat(p.c)}`); else if (p.t !== 'a' && p.id && PL.by[p.p || p.id]) l.push(p.c ? 'Con entrada' : 'Gratis');
   const F = own(CAT.F, p.f) && CAT.F[p.f];
-  return `${F ? `<figure class="fg"><img class="ph" src="${IMG(p.f, 1)}" alt="${h(p.o || p.n)}"><figcaption>${p.r ? '' : 'Foto de referencia del plato. '}Foto: <a href="https://commons.wikimedia.org/wiki/File:${F[0].slice(5)}" target="_blank" rel="noopener">${h(F[1])}</a>, ${licA(F[2])}</figcaption></figure>` : ''}${p.o ? `<p style="margin-bottom:6px"><strong>Lo que se pide:</strong> ${h(p.o)}</p>` : ''}${p.d ? `<p>${h(p.d)}</p>` : ''}${l.length ? `<p class="muted" style="margin-top:6px">${l.join('. ').replace(/\.\. /g, '. ')}${/\.$/.test(l.at(-1)) ? '' : '.'}</p>` : ''}${p.v ? `<div class="msg">${h(p.v[2])}</div>` : ''}<div id="wiki"></div>`;
+  return `${F ? `<figure class="fg"><img class="ph" src="${IMG(p.f, 1)}" alt="${h(p.o || p.n)}"><figcaption>${p.r ? '' : 'Foto de referencia del plato. '}Foto: <a href="https://commons.wikimedia.org/wiki/File:${F[0].slice(5)}" target="_blank" rel="noopener">${h(F[1])}</a>, ${licA(F[2])}</figcaption></figure>` : ''}${p.o ? `<p style="margin-bottom:6px"><strong>Lo que se pide:</strong> ${h(p.o)}</p>` : ''}${p.d ? `<p>${h(p.d)}</p>` : ''}${sheetFacts(p)}${p.v ? `<div class="msg">${h(p.v[2])}</div>` : ''}<div id="wiki"></div>`;
 }
 const EMB = window.RUTA?.mapsEmbedKey, gmCard = p => { const q = encodeURIComponent(`${p.n}, ${p.a}, New York`); return EMB ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(EMB)}&q=${q}&zoom=16&language=${lang}` : `https://maps.google.com/maps?q=${q}&z=16&hl=${lang}&output=embed`; };
 const links = p => `<div class="btns" style="margin-top:14px"><a class="b s" target="_blank" rel="noopener" href="${gmPlace(p)}">${p.t === 'c' ? 'Fotos y reseñas en Google' : 'Abrir en Google Maps'}</a><a class="b s" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(p.n + ' New York site:reddit.com')}">Qué dicen en Reddit</a></div>${p.t === 'c' ? '<h3 class="sec">Puntaje en Google</h3>' : ''}<div class="gw"><iframe loading="lazy" title="Google Maps de ${h(p.n)}" src="${gmCard(p)}"></iframe></div>`;
@@ -502,7 +511,7 @@ const legalSheet = () => show('Aviso legal y privacidad', `<h3 class="sec">Qué 
   <h3 class="sec">Tus datos</h3><p>Tu viaje se guarda solo en este teléfono. No hay cuentas, publicidad ni estadísticas de visitas. Si compartes un enlace, el viaje va dentro del enlace: quien lo tenga puede verlo.</p>
   <p style="margin-top:8px">Para funcionar, tu navegador se conecta a otros servicios, que reciben tu dirección IP y lo que consultas: GitHub (esta página), OpenFreeMap y OpenStreetMap (mapa y direcciones), Photon y NYC GeoSearch (búsqueda), Wikimedia (fotos) y Google (el recuadro que aparece al abrir un lugar, con sus propias cookies).</p>
   <h3 class="sec">Horarios y precios</h3><p>Son una guía y pueden cambiar. Los horarios del metro se obtuvieron de la MTA, vigentes del ${NET.from_.slice(6)}/${NET.from_.slice(4, 6)}/${NET.from_.slice(0, 4)} al ${NET.to.slice(6)}/${NET.to.slice(4, 6)}/${NET.to.slice(0, 4)}, y están guardados en este sitio. No se garantiza que estén completos o al día.</p>
-  <h3 class="sec">Licencias</h3><ul class="lic"><li>Lugares y mapa: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, licencia ODbL.</li><li>Fotos: Wikimedia Commons, cada una con su autor y licencia.</li><li>Puntajes y reseñas: los muestra Google dentro de su recuadro, la app no los copia.</li><li>Letras Jost y Figtree: licencia OFL.</li><li>Código de terceros: <a href="vendor/LICENSES.txt" target="_blank" rel="noopener">Leaflet, MapLibre y SortableJS</a>.</li></ul>
+  <h3 class="sec">Licencias</h3><ul class="lic"><li>Lugares y mapa: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, licencia ODbL.</li><li>Fotos: Wikimedia Commons, cada una con su autor y licencia.</li><li>Puntajes y reseñas: los muestra Google dentro de su recuadro, la app no los copia.</li><li>Letras de sanidad: datos abiertos del Departamento de Salud de la ciudad de Nueva York, copia del ${dayName(GRD.at)} ${GRD.at.slice(0, 4)}. Pueden cambiar con cada inspección.</li><li>Precios: por adulto, revisados en diciembre de 2026. Los de restaurantes son un rango estimado.</li><li>Letras Jost y Figtree: licencia OFL.</li><li>Código de terceros: <a href="vendor/LICENSES.txt" target="_blank" rel="noopener">Leaflet, MapLibre y SortableJS</a>.</li></ul>
   <h3 class="sec">¿Algo por corregir?</h3><p>Si eres autor o dueño de algo que aparece aquí y quieres que lo cambie o lo quite, escribe en <a href="https://github.com/jgalba92/Ruta-nyc/issues" target="_blank" rel="noopener">GitHub</a>.</p>`);
 const creditsSheet = () => { const m = {}; for (const p of CAT.P) if (own(CAT.F, p.f)) (m[p.f] ||= []).push(p); show('Autores de las fotos', `<p class="muted">Todas vienen de Wikimedia Commons. La app las muestra reducidas y recortadas para que quepan. Donde dice referencia, la foto es del plato y no de ese restaurante.</p><ul class="lic" style="margin-top:12px">${Object.entries(m).map(([k, L]) => { const f = CAT.F[k]; return `<li><b>${h(L.slice(0, 3).map(p => p.n).join(', '))}</b>${L.some(p => !p.r) && L[0].t === 'c' ? ' (referencia)' : ''}<br><a href="https://commons.wikimedia.org/wiki/File:${f[0].slice(5)}" target="_blank" rel="noopener" data-raw>${h(f[1])}</a>, ${licA(f[2])}</li>`; }).join('')}</ul>`); };
 let shr = null;
