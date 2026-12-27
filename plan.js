@@ -1,6 +1,6 @@
 // Horario del día, orden de paradas y generador de itinerarios.
-import { dist, isNJ, GATES, CROSS } from './router.js?v=10';
-import { lang, weekday } from './i18n.js?v=10';
+import { dist, isNJ, GATES, CROSS } from './router.js?v=11';
+import { lang, weekday } from './i18n.js?v=11';
 
 // comidas: ventana de inicio [desde, hasta], hora ideal y desde cuándo tiene sentido sentarse
 export const MEAL = { desayuno: { a: 360, z: 660, ideal: 540, min: 0 }, almuerzo: { a: 660, z: 930, ideal: 765, min: 705 }, antojo: { a: 930, z: 1020, ideal: 960, min: 930 }, cena: { a: 1020, z: 1350, ideal: 1140, min: 1080 } };
@@ -187,6 +187,28 @@ export class Planner {
     });
     if (trip.base) { const m = dist(trip.base.ll, p.ll) * 1.28; if (!best || m < best.m * .6) best = { i: best?.i ?? 0, s: { n: 'tu hotel' }, m, hotel: true }; }
     return best;
+  }
+  // en qué días conviene un sitio: qué tan cerca queda de lo que ya van a ver, si abre y si el día todavía aguanta
+  fitDays(trip, p, sched = i => this.schedule(trip, i)) {
+    p = this.full(p); const at = p.v?.[0] || p.ll, L = [];
+    trip.days.forEach((d, i) => {
+      if (this.hours(p, addDays(trip.start, i)) === 0) return; let b = null;
+      for (const s of real(d).map(x => this.full(x))) if (s.t !== 'a' && s.t !== 'h') for (const ll of [s.v?.[0], s.ll, s.e]) if (ll) { const m = dist(ll, at) * 1.28; if (!b || m < b.m) b = { s, m }; }
+      if (!b && trip.base) b = { s: { n: 'tu hotel' }, m: dist(trip.base.ll, at) * 1.28, hotel: true }; if (!b) return;
+      const S = sched(i), dep = S.rows.findIndex(r => r.role === 'dep'), end = dep >= 0 ? (S.rows[dep - 1]?.role === 'bag' ? S.rows[dep - 1].beg : S.rows[dep].arr) : S.end, last = S.rows.findLast(r => !r.role), busy = (dep >= 0 ? last?.end ?? this.at0(d) : S.end) + (p.m || 45);
+      L.push({ i, ...b, c: b.m / 75 + Math.max(0, busy - (dep >= 0 ? end : 1290)) / 5 });
+    });
+    return L.sort((a, b) => a.c - b.c);
+  }
+  // el puesto del día donde menos estorba, sin hacer llegar tarde a una reserva y a buena hora si es comida
+  slot(trip, i, s) {
+    const d = trip.days[i], p = this.full(s), lo = d.stops.filter(x => x.role === 'arr' || x.role === 'ci').length, hi = d.stops.length - d.stops.filter(x => x.role === 'bag' || x.role === 'dep').length; let b = { k: hi, c: Infinity };
+    for (let k = lo; k <= hi; k++) {
+      const S = this.schedule({ ...trip, days: trip.days.map((x, q) => q === i ? { ...d, stops: [...d.stops.slice(0, k), s, ...d.stops.slice(k)] } : x) }, i), t = S.rows[k].beg, am = p.g?.includes('desayuno');
+      const c = S.travel + 300 * S.rows.reduce((a, r) => a + r.w.filter(w => w[0] === 'bad').length, 0) + .3 * S.rows.reduce((a, r) => a + (r.role ? 0 : Math.max(0, r.beg - r.arr)), 0) + (p.t === 'c' && p.m >= 30 && !((t >= 690 && t < 900) || (t >= 1050 && t < 1290) || (am && t < 660)) ? 45 : 0);
+      if (c < b.c) b = { k, c };
+    }
+    return b.k;
   }
   // must: lugares que piden, con día (índice) y hora si ya los tienen agendados. asks: qué quieren cada día ('x' sorpresa, 'l:museos', 'z:soho', 'rest')
   generate({ start, days, base, zones, likes, pace, free, must = [], meals = 3, asks = [], cap = [], list = [] }) {

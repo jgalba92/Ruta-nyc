@@ -1,10 +1,10 @@
-import { Router, dist, nyEpoch, CROSS } from './router.js?v=10';
-import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=10';
-import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=10';
-import { paint } from './mosaic.js?v=10';
-import { mapStyle } from './mapstyle.js?v=10';
-import { only, publicCopy, tripText, tripImage } from './share.js?v=10';
-import { tripPDF } from './pdf.js?v=10';
+import { Router, dist, nyEpoch, CROSS } from './router.js?v=11';
+import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=11';
+import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=11';
+import { paint } from './mosaic.js?v=11';
+import { mapStyle } from './mapstyle.js?v=11';
+import { only, publicCopy, tripText, tripImage } from './share.js?v=11';
+import { tripPDF } from './pdf.js?v=11';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -187,7 +187,8 @@ function legHTML(leg, a, b, dest, via) {
   const head = leg.far ? '<span class="tm">Sin metro directo</span>' : walk ? `<span class="tm">${leg.nj ? 'Cruce del Hudson y a pie' : 'A pie'}, ${dur(leg.min)}</span>` : `<span>${leg.rides.map(r => bullet(r.r)).join(' ')}</span><span class="tm">${dur(leg.min)}</span><span>${h(range(NET.S[leg.rides[0].from][0], NET.S[leg.rides.at(-1).to][0]))}</span>`;
   return `<li class="lg${walk ? ' walk' : ''}" style="--c:${c}"><details><summary>${head}${wn.length ? '<span class="al">Cambio de servicio</span>' : ''}<u>Ver ruta</u></summary>${legSteps(leg, dest)}${via ? `<div class="msg">${h(via)}</div>` : ''}${warnHTML(leg)}<div class="btns" style="margin-bottom:12px"><button class="b s" data-a="gdir" data-x="${a}" data-y="${b}" data-w="${walk ? 1 : ''}" data-n="${h(dest)}">Ver en Google Maps</button></div></details></li>`;
 }
-const placeRow = (p, sub, act, btn) => { const b = brief(p), f = facts(p); return `<div class="row">${thumb(p)}<button class="g" ${act}><b>${h(p.n)} ${badge(p)}</b>${b ? `<small class="br">${h(b)}</small>` : ''}<small>${[sub, f].filter(Boolean).join('. ')}</small></button>${btn || ''}</div>`; };
+const km = m => (m / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',');
+const placeRow = (p, sub, act, btn, tip) => { const b = brief(p), f = facts(p); return `<div class="row">${thumb(p)}<button class="g" ${act}><b>${h(p.n)} ${badge(p)}</b>${b ? `<small class="br">${h(b)}</small>` : ''}<small>${[sub, f].filter(Boolean).join('. ')}</small>${tip ? `<small class="tp">${tip}</small>` : ''}</button>${btn || ''}</div>`; };
 
 const OUTA = { jfk: 'Toma el AirTrain JFK en tu terminal hasta Jamaica (USD 8.75) y ahí sigue en metro.', lga: 'Toma el bus Q70 LaGuardia Link, gratis, hasta Jackson Hts-Roosevelt Av y ahí sigue en metro.', ewr: 'Toma el AirTrain hasta la estación del tren y NJ Transit hasta Penn Station.' };
 /* ---------- pestaña Viaje ---------- */
@@ -396,7 +397,7 @@ function searchInto(el, q, act, note) {
 function drawHits(el) {
   const q0 = el._q, q1 = spell(q0), q = q1 !== norm(q0).trim().replace(/\s+/g, ' ') ? q1 : q0, act = el._act, from = HOT.has(act) ? null : trip()?.base, num = /^\d/.test(q.trim());
   const base = [...(HOT.has(act) ? [] : local(q)), ...idxFind(q, act)], L = uniq(num ? [...el._ad, ...base] : [...base, ...el._ad]).slice(0, 12), ext = el._ext && el._ext !== 'wait' && el._ext !== 'err' ? uniq([...L, ...el._ext]).slice(L.length) : [];
-  const row = p => { const i = hits.push(p) - 1, m = from ? `${(dist(from.ll, p.ll) / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} km del hotel, ` : ''; return placeRow(p, m + h(p.a), `data-a="${act}" data-h="${i}"`); };
+  const row = p => { const i = hits.push(p) - 1, m = from ? `${(dist(from.ll, p.ll) / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} km del hotel, ` : ''; if (act !== 'place' || !trip() || p.t === 'h' || p.t === 'a') return placeRow(p, m + h(p.a), `data-a="${act}" data-h="${i}"`); const id = PL.by[p.id] ? p.id : p.n, has = trip().days.findIndex(d => d.stops.some(s => sid(s) === id)), f = has >= 0 ? null : addTo != null ? { i: addTo } : PL.fitDays(trip(), p, sched)[0]; return placeRow(p, m + h(p.a), `data-a="place" data-h="${i}"`, has >= 0 ? `<span class="ab"><small class="okk">Ya está el ${dayName(addDays(trip().start, has))}</small></span>` : f ? `<span class="ab"><button class="b s" data-a="quick" data-h="${i}" data-i="${f.i}">Agregar<small>${dayName(addDays(trip().start, f.i))}</small></button></span>` : '', f?.m > 7000 ? 'Queda lejos de lo que ya tienen' : f?.s ? `Mejor el ${dayName(addDays(trip().start, f.i))}, a ${f.m > 2200 ? `${km(f.m)} km` : `${dur(f.m / 75)} a pie`} de ${h(f.s.n)}` : ''); };
   el.innerHTML = (q !== q0 && L.length ? `<p class="muted" style="padding:6px 0 0">Resultados de ${h(q)}</p>` : '') + L.map(row).join('') + (ext.length ? `<h3 class="sec" style="font-size:16px">En internet</h3>${ext.map(row).join('')}` : '')
     + (el._ext === 'wait' ? '<p class="muted" style="padding:10px 0">Buscando en internet…</p>' : el._ext === 'err' ? '<div class="msg bad">El buscador en internet no respondió. Prueba con la dirección o ábrelo en Google Maps.</div>' : el._ext && !ext.length ? '<p class="muted" style="padding:10px 0">Internet no trajo nada distinto.</p>' : '')
     + (!L.length && !el._ext ? `<p style="padding:10px 0">${IDX ? 'No lo tengo guardado. Prueba con la dirección o búscalo en internet.' : 'Cargando lugares…'}</p>` : '')
@@ -488,9 +489,9 @@ function stopSheet(i, j) {
 const ref = p => PL.by[p.id] ? { id: uid(), p: p.id } : { id: uid(), n: p.n, a: p.a, ll: p.ll, t: p.t || 'v', m: p.t === 'c' ? 50 : p.t === 'h' ? 0 : 45 };
 let cand = null;
 function placeSheet(p, savedId) {
-  cand = p; const t = trip(), has = t ? t.days.findIndex(d => d.stops.some(s => s.p ? s.p === p.id : s.n === p.n)) : -1, f = t && PL.fit(t, p), sel = addTo ?? (f?.i ?? openDay ?? 0);
+  cand = p; const t = trip(), has = t ? t.days.findIndex(d => d.stops.some(s => s.p ? s.p === p.id : s.n === p.n)) : -1, F = t && p.t !== 'h' && p.t !== 'a' ? PL.fitDays(t, p, sched) : [], f = F[0], alt = F.slice(1, 3).filter(x => x.c < f.c + 25), sel = addTo ?? (f?.i ?? openDay ?? 0), wh = x => `${x.m > 2200 ? `${km(x.m)} km` : `${dur(x.m / 75)} a pie`} de ${h(x.s.n)}`;
   show(h(p.n), `<p class="muted" style="margin-bottom:8px">${h(p.a)}</p>${info(p)}
-  ${t ? `${has >= 0 ? `<div class="msg">Ya está en tu itinerario, el ${dayName(addDays(t.start, has))}.</div>` : f && !f.hotel ? `<div class="msg">Te queda mejor el ${dayName(addDays(t.start, f.i))}: está a ${f.m > 2200 ? (f.m / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',') + ' km' : dur(f.m / 75) + ' a pie'} de ${h(f.s.n)}.</div>` : ''}<div class="two"><label class="f">Día<select id="pd">${dayOpts(sel)}</select></label><label class="f">Hora<input id="pt" type="time"></label></div><p class="muted" style="margin-top:6px">Pon la hora solo si ya tienen reserva o boletas.</p><div class="btns" style="margin-top:12px"><button class="b p" data-a="put"${savedId ? ` data-id="${savedId}"` : ''}>Agregar al día</button>${savedId ? `<button class="b x" data-a="sv-del" data-id="${savedId}">Quitar de imperdibles</button>` : '<button class="b" data-a="save">Guardar en imperdibles</button>'}<button class="b" data-a="around">Plan por esta zona</button><button class="b" data-a="mt-go">Cómo llegar</button>${savedId ? '' : '<button class="b" data-a="as-base">Es mi hotel</button>'}</div>` : ''}${links(p)}`, tile(p.t)); wiki(p);
+  ${t ? `${has >= 0 ? `<div class="msg">Ya está en tu itinerario, el ${dayName(addDays(t.start, has))}.</div>` : f ? `<div class="msg"><b>Te queda mejor el ${dayName(addDays(t.start, f.i))}</b><span>Está a ${wh(f)}</span>${alt.length ? `<div style="margin-top:8px">También sirve:</div><div class="btns" style="margin-top:6px">${alt.map(x => `<button class="b s dy" data-a="pick-day" data-i="${x.i}">${dayName(addDays(t.start, x.i))}<small>a ${wh(x)}</small></button>`).join('')}</div>` : ''}</div>` : ''}<div class="two"><label class="f">Día<select id="pd">${dayOpts(sel)}</select></label><label class="f">Hora<input id="pt" type="time"></label></div><p class="muted" style="margin-top:6px">Pon la hora solo si ya tienen reserva o boletas.</p><div class="btns" style="margin-top:12px"><button class="b p" data-a="put"${savedId ? ` data-id="${savedId}"` : ''}>Agregar al día</button>${savedId ? `<button class="b x" data-a="sv-del" data-id="${savedId}">Quitar de imperdibles</button>` : '<button class="b" data-a="save">Guardar en imperdibles</button>'}<button class="b" data-a="around">Plan por esta zona</button><button class="b" data-a="mt-go">Cómo llegar</button>${savedId ? '' : '<button class="b" data-a="as-base">Es mi hotel</button>'}</div>` : ''}${links(p)}`, tile(p.t)); wiki(p);
 }
 function baseSheet() {
   show('¿De dónde sales cada día?', `<p>Al cambiar el hotel se recalculan todas las rutas de metro del viaje.</p><label class="f">Hotel, Airbnb o dirección<input class="q" id="bs-q" type="search" autocomplete="off" placeholder="Nombre del hotel o dirección"></label><label class="ck" style="margin-top:8px"><input type="checkbox" id="bs-o" checked>Reordenar también las paradas según el nuevo hotel</label><div id="bs-res" class="res"></div>${trip().base ? `<p class="muted" style="margin-top:14px">Ahora: ${h(trip().base.n)}, ${h(trip().base.a)}</p>` : ''}`); $('#bs-q').focus();
@@ -612,7 +613,7 @@ function setDates(t, s, e) {
   const by = D0.some(x => x >= s && x <= e), keep = Array.from({ length: n }, (_, i) => by ? old[D0.indexOf(addDays(s, i))] : old[i]); t.start = s; t.days = keep.map(d => d || blank()); toSaved(t, old.filter(d => !keep.includes(d)).flatMap(d => d.stops));
 }
 const stopsOf = i => trip().days[+i].stops;
-const place = (i, s) => { const d = trip().days[i]; if (s.fix != null) { const R = PL.schedule(trip(), i).rows, k = R.findIndex(r => r.beg >= s.fix || r.p.t === 'a'); d.stops.splice(k < 0 ? d.stops.length : k, 0, s); return; } const last = d.stops.at(-1); if (last && PL.full(last).t === 'a') d.stops.splice(-1, 0, s); else d.stops.push(s); };
+const place = (i, s) => { const d = trip().days[i]; if (s.fix != null) { const R = PL.schedule(trip(), i).rows, k = R.findIndex(r => r.beg >= s.fix || r.p.t === 'a'); d.stops.splice(k < 0 ? d.stops.length : k, 0, s); return; } d.stops.splice(PL.slot(trip(), i, s), 0, s); };
 const A = {
   undo() { if (!undoState) return; store = JSON.parse(undoState); store.trips = Object.assign(Object.create(null), store.trips); undoState = null; persist(); if (!trip() || (openDay != null && !trip().days[openDay])) openDay = null; $('#toast').classList.remove('on'); render(); },
   close, trips: tripsSheet, new() { draft = freshDraft(); if (trip()?.base) draft.base = trip().base; newSheet(); }, import: importSheet, share: () => shareSheet(), 'share-day': d => shareSheet(+d.i), base: baseSheet,
@@ -631,6 +632,8 @@ const A = {
   'pick-gift'(d) { const p = hits[+d.h]; gift.base = { n: p.n, a: p.a, ll: p.ll }; $('#gf-b').value = p.n; $('#gf-r').innerHTML = `<div class="msg">Sales desde ${h(p.n)}, ${h(p.a)}</div>`; },
   'gift-new'() { if (gift.pub && !gift.base && $('#gf-b')?.value.trim()) return toast('Elige tu hotel en la lista de resultados.'); giftSave(false); }, 'gift-rep': () => giftSave(true),
   'gift-add'(d) { const i = +$('#gf-d').value, x = gift.t.days[0], keep = !gift.pub; close(); openDay = i; tab = 'viaje'; change(d.r ? 'Día reemplazado' : 'Plan sumado a tu día', () => { const t = trip(), D = t.days[i], has = new Set(D.stops.map(s => s.p || s.n)); if (d.r) { const out = D.stops; D.stops = real(x); toSaved(t, out); D.title = x.title; if (keep) { D.at = x.at; D.note = x.note; } } else { real(x).filter(s => !has.has(s.p || s.n)).forEach(s => place(i, s)); D.title ||= x.title; const o = PL.optimize(t, i); if (o) D.stops = o; } }); toTop(); },
+  'pick-day'(d) { $('#pd').value = d.i; $('#pd').focus({ preventScroll: true }); $$('.dy').forEach(b => b.classList.toggle('p', b.dataset.i === d.i)); },
+  quick(d) { const p = hits[+d.h], i = +d.i; change(`${p.n} quedó el ${dayName(addDays(trip().start, i))}`, () => { const t = trip(), s = ref(p), k = (t.saved || []).findIndex(x => sid(x) === sid(s)); place(i, k >= 0 ? t.saved.splice(k, 1)[0] : s); }); },
   legal: () => legalSheet(), credits: () => creditsSheet(), 'sh-pdf': () => pdfSheet(),
   dates: () => datesSheet(), lang: () => langSheet(),
   async 'set-lang'(d) { if ($('#nf')) readDraft($('#nf')); try { await setLang(d.l, true); } catch { return toast('No pude cargar ese idioma. Revisa tu conexión.'); } close(); cache.clear(); render.top = null; relabel(); render(); },
