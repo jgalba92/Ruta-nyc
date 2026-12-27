@@ -143,13 +143,3 @@ export class Router {
     const seen = new Set(); return out.filter(a => !seen.has(a.text) && seen.add(a.text));
   }
 }
-
-export function parseAlerts(j, now = Date.now() / 1000) {
-  const en = x => (x?.translation || []).find(t => t.language === 'en')?.text || '';
-  return (j.entity || []).filter(e => e.alert).map(({ alert: a }) => ({
-    type: a['transit_realtime.mercury_alert']?.alert_type || '',
-    text: en(a.header_text), more: en(a.description_text),
-    on: (a.active_period || []).map(p => [p.start || 0, p.end || Math.max(now, p.start || 0) + 10800]),
-    ent: (a.informed_entity || []).map(i => [i.route_id?.replace(/X$/, ''), i.stop_id || null, i.direction_id ?? null]).filter(e => e[0])
-  }));
-}

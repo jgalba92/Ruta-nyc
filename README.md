@@ -2,28 +2,32 @@
 
 Planificador de viajes a Nueva York para el celular: https://jgalba92.github.io/Ruta-nyc/
 
-Pones tu hotel y la app calcula cada día desde ahí: qué metro tomar, en qué dirección, dónde bajar y dónde hacer transbordo. Puedes crear varios itinerarios, editarlos por día, decir cuántas veces quieren comer y qué no se quieren perder, buscar cualquier lugar y usar planes listos por zona.
+Pones tu hotel, las fechas, los vuelos y lo que ya tienes reservado, dices qué quieres hacer cada día y la app arma el resto: qué queda cerca, dónde comer y qué pedir, qué metro tomar, en qué dirección y dónde bajar. Puedes crear varios itinerarios, editarlos por día, buscar cualquier lugar y usar planes listos por zona.
 
 ## Cómo funciona
 
-No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Para pasarle uno a alguien se usa **Compartir**: el enlace lleva el itinerario adentro. Se puede mandar el viaje completo o un solo día, por WhatsApp, como texto o como imagen.
+No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Para pasarle uno a alguien se usa **Compartir**: el enlace lleva el itinerario adentro. Se puede mandar el viaje completo o un solo día, por WhatsApp, como PDF, como texto o como imagen.
 
 | Archivo | Qué hace |
 | --- | --- |
 | `app.js` | Interfaz, mapa, búsqueda y edición |
-| `router.js` | Rutas de metro y avisos de la MTA |
+| `router.js` | Rutas de metro |
 | `plan.js` | Horarios, orden de paradas, generador de planes y enlace para compartir |
 | `share.js` | Copia sin datos personales, versión en texto y versión en imagen |
+| `pdf.js` | Escribe el PDF en el teléfono, sin librerías |
+| `i18n.js` | Idiomas: traduce la interfaz con `data/<idioma>.json` |
 | `mosaic.js` | Skyline en teselas de la cabecera |
 | `mapstyle.js` | Colores del mapa base |
-| `data/subway.json` | Red de metro sacada del GTFS oficial de la MTA |
-| `data/places.json` | Lugares, planes por zona y consejos con su fuente |
+| `data/subway.json` | Red de metro sacada del GTFS que publica la MTA |
+| `data/alerts.json` | Copia de los avisos de servicio de la MTA, con su fecha |
+| `data/places.json` | Lugares, planes por zona y consejos con su fuente, y autor y licencia de cada foto |
 | `data/osm.json` | Hoteles, comida y atracciones de OpenStreetMap para buscar sin conexión |
-| `config.js` | Clave opcional de Google Maps |
+| `config.js` | Claves opcionales de Google |
+| `vendor/LICENSES.txt` | Licencias del código y las letras de terceros |
 
 ## Google como mapa base
 
-Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave. Si además quieres que el mapa principal sea el de Google, crea una clave de Maps JavaScript API en Google Cloud, restríngela a `https://jgalba92.github.io/*` y sigue los pasos de `config.js`.
+Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave. Si además quieres que el mapa principal sea el de Google, crea una clave de Maps JavaScript API en Google Cloud, restríngela a `https://jgalba92.github.io/*` y sigue los pasos de `config.js`. Ahí mismo puedes poner una clave gratuita de Maps Embed API para que el recuadro con el puntaje de cada lugar use la vía oficial de Google.
 
 ## Privacidad y seguridad
 
@@ -33,6 +37,13 @@ Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave
 - Salen a terceros: lo que se busca con "Buscar en internet" (Photon o Nominatim), las direcciones con número (NYC GeoSearch), el nombre del lugar que se abre (Google Maps y Wikipedia) y la zona del mapa que se mira (OpenFreeMap).
 - Este repositorio es público: no subas aquí itinerarios reales.
 
-## Fuentes
+## Fuentes y licencias
 
-Metro y avisos: MTA. Mapa base: OpenFreeMap con datos de OpenStreetMap. Búsqueda: OpenStreetMap y Photon. Letras: Jost y Figtree (licencia OFL). Direcciones: NYC GeoSearch. Fotos: Wikipedia. Lugares y horarios revisados el 26 de diciembre de 2026.
+- **Metro:** horarios y avisos obtenidos de la MTA y guardados en este sitio, porque sus condiciones no permiten que una app los lea directo de sus servidores. Este proyecto no está afiliado ni autorizado por la MTA y no usa sus logos, su mapa ni los círculos de las líneas. Los datos pueden no estar al día.
+- **Mapa y lugares:** © colaboradores de OpenStreetMap. `data/osm.json` se deriva de OpenStreetMap y se entrega bajo la licencia ODbL. Teselas de OpenFreeMap.
+- **Fotos:** Wikimedia Commons, enlazadas desde allá. Autor y licencia aparecen debajo de cada foto y en Guía, Autores de las fotos.
+- **Puntajes y reseñas:** los muestra Google en su propio recuadro. No se guardan ni se copian.
+- **Búsqueda:** Photon, Nominatim y NYC GeoSearch.
+- **Letras y librerías:** Jost y Figtree (OFL), Leaflet, MapLibre GL y SortableJS. Los textos completos están en `vendor/LICENSES.txt`.
+
+Lugares y horarios revisados el 26 de diciembre de 2026.
