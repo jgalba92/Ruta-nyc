@@ -1,6 +1,6 @@
 // Horario del día, orden de paradas y generador de itinerarios.
-import { dist, isNJ, GATES, CROSS } from './router.js?v=13';
-import { lang, weekday } from './i18n.js?v=13';
+import { dist, isNJ, GATES, CROSS } from './router.js?v=14';
+import { lang, weekday } from './i18n.js?v=14';
 
 // comidas: ventana de inicio [desde, hasta], hora ideal y desde cuándo tiene sentido sentarse
 export const MEAL = { desayuno: { a: 360, z: 660, ideal: 540, min: 0 }, almuerzo: { a: 660, z: 930, ideal: 765, min: 705 }, antojo: { a: 930, z: 1020, ideal: 960, min: 930 }, cena: { a: 1020, z: 1350, ideal: 1140, min: 1080 } };
@@ -28,6 +28,13 @@ export function applyStay(t) {
 // cuánto cuesta: entrada por adulto, o rango por persona según el nivel de precio del restaurante
 export const RNG = { 1: [8, 15], 2: [15, 30], 3: [30, 60], 4: [60, 120] };
 export const cost = p => p.t === 'c' ? (p.c === 1 ? 'Hasta USD 15 por persona' : p.c === 4 ? 'Más de USD 60 por persona' : RNG[p.c] ? `USD ${RNG[p.c][0]} a ${RNG[p.c][1]} por persona` : '') : p.t === 'a' || p.t === 'h' ? '' : p.pt || (p.pr ? (p.pf === 1 ? `Desde USD ${p.pr}` : p.pf === 2 ? `USD ${p.pr} sugeridos` : `USD ${p.pr}`) : p.c ? 'Con entrada' : p.c === 0 ? 'Gratis' : '');
+export function sunset(iso) {
+  const D = new Date(iso + 'T17:00:00Z'), n = Math.round((D - Date.UTC(D.getUTCFullYear(), 0, 0)) / 864e5), g = 2 * Math.PI / 365 * (n - 1 + .5), rad = Math.PI / 180;
+  const eq = 229.18 * (.000075 + .001868 * Math.cos(g) - .032077 * Math.sin(g) - .014615 * Math.cos(2 * g) - .040849 * Math.sin(2 * g)), de = .006918 - .399912 * Math.cos(g) + .070257 * Math.sin(g) - .006758 * Math.cos(2 * g) + .000907 * Math.sin(2 * g);
+  const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(40.75 * rad) * Math.cos(de)) - Math.tan(40.75 * rad) * Math.tan(de)) / rad, off = /-04/.test(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' }).format(D)) ? -240 : -300;
+  return Math.round(720 - 4 * (-73.98 - ha) - eq + off);
+}
+export const HEAVY = 540; // nueve horas entre visitas y trayectos, sin contar comidas
 export const real = d => d.stops.filter(s => !s.role);
 
 export class Planner {
@@ -83,6 +90,7 @@ export class Planner {
       else if (h) {
         if (row.beg < h[0] * 60 - 5) row.w.push(['bad', `Abre a las ${fmt(h[0] * 60)}. Llegarías antes.`]);
         else if (row.beg >= h[1] * 60 - 10) row.w.push(['bad', `Cierra a las ${fmt(h[1] * 60)}.`]);
+        else if (p.m >= 40 && h[1] * 60 - row.beg < Math.min(p.m * .6, p.m - 20)) row.w.push(['bad', `Cierra a las ${fmt(h[1] * 60)} y solo alcanzarían a estar ${dur(h[1] * 60 - row.beg)}.`]);
       }
       t = row.end = row.beg + p.m; cur = this.end(p); prevV = p.t === 'a' ? p.v?.[1] || 0 : 0;
       rows.push(row);
@@ -98,8 +106,9 @@ export class Planner {
     const M = P.map(a => P.map(b => a === b ? 0 : this.leg(this.end(a), this.start(b), date, 780).min));
     const o = P.map(p => hasOut ? this.leg(base, this.start(p), date, 600).min : 0), k = P.map(p => hasBack ? this.leg(this.end(p), base, date, 1080).min : 0);
     const anchor = P.map((p, j) => p.t === 'a' || p.t === 'h' || (j === 0 && p.g?.includes('desayuno')));
+    const meal = P.map(p => p.t === 'c' && p.m >= 30 && !p.g?.includes('postre'));
     const cost = q => {
-      let t = this.at0(day), c = 0;
+      let t = this.at0(day), c = 0, ate = -999;
       q.forEach((j, x) => {
         const m = x ? M[q[x - 1]][j] : o[j]; t += m; c += m;
         const p = P[j], s = day.stops[j];
@@ -107,6 +116,7 @@ export class Planner {
         else if (s.eat && MEAL[s.eat]) { const e = MEAL[s.eat]; if (t < e.min) { c += (e.min - t) * .25; t = e.min; } if (t > e.z) c += (t - e.z) * 3; }
         const h = this.hours(p, date);
         if (h) { if (t < h[0] * 60) { c += (h[0] * 60 - t) * .8; } if (t > h[1] * 60 - 15) c += 90; }
+        if (meal[j]) { if (t - ate < 75) c += 20 + (75 - t + ate) * .8; ate = t + p.m; } // que no queden dos comidas pegadas
         t += p.m;
       });
       c += k[q.at(-1)];
@@ -157,7 +167,7 @@ export class Planner {
   // opciones para una comida, cada una puesta donde menos estorba y sin hacer llegar tarde a ninguna reserva
   mealOptions(trip, i, meal, mk, extra = []) {
     const d = trip.days[i], date = addDays(trip.start, i), S = this.schedule(trip, i), M = MEAL[meal], bad = S.rows.reduce((a, r) => a + r.w.filter(w => w[0] === 'bad').length, 0), base = trip.base?.ll;
-    const best = {}, n = d.stops.length, lo = d.stops.filter(s => s.role === 'arr' || s.role === 'ci').length, hi = n - d.stops.filter(s => s.role === 'bag' || s.role === 'dep').length;
+    const best = {}, [lo, hi] = this.gap(trip, i);
     for (let k = lo; k <= hi; k++) {
       const prev = S.rows[k - 1], next = k < hi ? S.rows[k] : null, t0 = prev ? prev.end : this.at0(d);
       if (next?.p.t === 'a' && meal === 'cena') { /* antes del aeropuerto sí se puede */ } else if (prev?.p.t === 'a') continue;
@@ -170,12 +180,19 @@ export class Planner {
           const go = (d.at ?? 540) - back; if (go < 390) break;
           const T = { ...trip, days: trip.days.map((x, q) => q === i ? { ...d, at: go, stops: [...d.stops.slice(0, k), s, ...d.stops.slice(k)] } : x) }, Z = this.schedule(T, i), me = Z.rows[k];
           const b = Z.rows.reduce((a, r) => a + r.w.filter(w => w[0] === 'bad').length, 0); if (b > bad || me.beg >= M.z || me.beg < M.a || Z.rows.some((r, q) => { const e = MEAL[T.days[i].stops[q].eat]; return e && r.beg > e.z + 15; })) continue;
-          const saved = (trip.saved || []).some(x => (x.p || x.n) === (s.p || s.n)), c = Math.abs(me.beg - M.ideal) / 14 + (Z.travel - S.travel) + back / 12 + Math.max(0, (me.leg?.min || 0) - 20) / 3 - (saved ? 22 : 0) - (s.p ? 6 : 0) + (CHAIN.test(p.n) && !saved ? 9 : 0);
+          const saved = (trip.saved || []).some(x => (x.p || x.n) === (s.p || s.n)), c = Math.abs(me.beg - M.ideal) / 14 + (Z.travel - S.travel) + back / 12 + Math.max(0, (me.leg?.min || 0) - 20) / 3 - (saved ? 22 : 0) - (s.p ? 6 : 0) + (CHAIN.test(p.n) && !saved ? 9 : 0) + this.load(T, i, Z).over / 3;
           const id = s.p || s.n; if (!best[id] || c < best[id].c) best[id] = { c, k, s, at: go, p, beg: me.beg, leg: me.leg, prev }; break;
         }
       }
     }
     return Object.values(best).sort((a, b) => a.c - b.c).filter((x, _, L) => x.c < L[0].c + 25);
+  }
+  // entre qué puestos del día se puede meter algo: nunca antes de aterrizar ni después de salir al aeropuerto
+  gap(trip, i) {
+    const st = trip.days[i].stops, n = trip.days.length; let lo = 0, hi = st.length; const P = st.map(s => this.full(s));
+    while (lo < hi && (['arr', 'ci'].includes(st[lo].role) || (i === 0 && n > 1 && P[lo].t === 'a'))) lo++;
+    while (hi > lo && (['bag', 'dep'].includes(st[hi - 1].role) || (i === n - 1 && (P[hi - 1].t === 'a' || (P[hi - 1].t === 'h' && st[hi - 1].fix != null))))) hi--;
+    return [lo, hi];
   }
   // para cada pendiente, el día y la parada que le quedan más cerca y en que esté abierto
   fit(trip, p) {
@@ -196,13 +213,14 @@ export class Planner {
       for (const s of real(d).map(x => this.full(x))) if (s.t !== 'a' && s.t !== 'h') for (const ll of [s.v?.[0], s.ll, s.e]) if (ll) { const m = dist(ll, at) * 1.28; if (!b || m < b.m) b = { s, m }; }
       if (!b && trip.base) b = { s: { n: 'tu hotel' }, m: dist(trip.base.ll, at) * 1.28, hotel: true }; if (!b) return;
       const S = sched(i), dep = S.rows.findIndex(r => r.role === 'dep'), end = dep >= 0 ? (S.rows[dep - 1]?.role === 'bag' ? S.rows[dep - 1].beg : S.rows[dep].arr) : S.end, last = S.rows.findLast(r => !r.role), busy = (dep >= 0 ? last?.end ?? this.at0(d) : S.end) + (p.m || 45);
-      L.push({ i, ...b, c: b.m / 75 + Math.max(0, busy - (dep >= 0 ? end : 1290)) / 5 });
+      L.push({ i, ...b, c: b.m / 75 + Math.max(0, busy - (dep >= 0 ? end : this.till(trip, d))) / 2 });
     });
     return L.sort((a, b) => a.c - b.c);
   }
   // el puesto del día donde menos estorba, sin hacer llegar tarde a una reserva y a buena hora si es comida
   slot(trip, i, s) {
-    const d = trip.days[i], p = this.full(s), lo = d.stops.filter(x => x.role === 'arr' || x.role === 'ci').length, hi = d.stops.length - d.stops.filter(x => x.role === 'bag' || x.role === 'dep').length; let b = { k: hi, c: Infinity };
+    const d = trip.days[i], p = this.full(s), [lo, hi] = this.gap(trip, i); if (s.fix != null) { const R = this.schedule(trip, i).rows, q = R.findIndex((r, j) => j >= lo && (r.beg >= s.fix || j >= hi)); return q < 0 ? hi : q; }
+    let b = { k: hi, c: Infinity };
     for (let k = lo; k <= hi; k++) {
       const S = this.schedule({ ...trip, days: trip.days.map((x, q) => q === i ? { ...d, stops: [...d.stops.slice(0, k), s, ...d.stops.slice(k)] } : x) }, i), t = S.rows[k].beg, am = p.g?.includes('desayuno');
       const c = S.travel + 300 * S.rows.reduce((a, r) => a + r.w.filter(w => w[0] === 'bad').length, 0) + .3 * S.rows.reduce((a, r) => a + (r.role ? 0 : Math.max(0, r.beg - r.arr)), 0) + (p.t === 'c' && p.m >= 30 && !((t >= 690 && t < 900) || (t >= 1050 && t < 1290) || (am && t < 660)) ? 45 : 0);
@@ -210,10 +228,76 @@ export class Planner {
     }
     return b.k;
   }
+  // ---- cuánto aguanta un día
+  till(trip, d) { return d.till ?? trip.till ?? 1320; }
+  // start y end del día, lim es hasta dónde puede ir, over lo que se pasa y left lo que le sobra
+  load(trip, i, S = this.schedule(trip, i)) {
+    const d = trip.days[i], R = S.rows, L = R.filter(r => !r.role), dep = R.find(r => r.role === 'dep'), bag = R.find(r => r.role === 'bag'), ci = R.findLast(r => r.role === 'arr' || r.role === 'ci');
+    let end = S.end, lim = this.till(trip, d); if (bag) { end = L.length ? bag.arr : ci?.end ?? this.at0(d); lim = bag.go - bag.p.m; } else if (dep) { end = dep.arr; lim = dep.due; }
+    else { const y = trip.stay; if (i === trip.days.length - 1 && y?.dt >= 240) lim = Math.min(lim, y.dt - (y.intl === false ? 120 : 180) - 75); // sin aeropuerto elegido, una hora y cuarto de trayecto
+    for (const [j, r] of R.entries()) if (d.stops[j].fix != null && !r.role) lim = Math.max(lim, r.end + 40); } // una función de noche no cuenta como alargarse
+    const start = ci ? ci.end : this.at0(d), late = L.filter(r => { const s = d.stops[R.indexOf(r)], e = MEAL[s.eat]; return e && s.fix == null && r.beg > e.z + 15; }).length;
+    const walk = [...R.map(r => r.leg), S.back].reduce((a, l) => a + (!l || l.far ? 0 : l.mode === 'walk' ? l.min : (l.in || 0) + (l.out || 0)), 0), idle = L.reduce((a, r) => a + Math.max(0, r.beg - r.arr), 0), visits = L.reduce((a, r) => a + r.p.m, 0), eat = L.reduce((a, r) => a + (r.p.t === 'c' ? r.p.m : 0), 0);
+    return { start, end, lim, over: L.length && end > lim + 10 ? Math.round(end - lim) : 0, left: Math.max(0, lim - end), idle, visits, walk, travel: S.travel, busy: visits + S.travel, act: visits - eat + S.travel, n: L.length, bad: R.reduce((a, r) => a + (r.w.some(w => w[0] === 'bad') ? 1 : 0), 0) + late, flight: !!dep };
+  }
+  with(trip, i, stops, saved) { return { ...trip, ...(saved ? { saved } : {}), days: trip.days.map((x, q) => q === i ? { ...x, stops } : x) }; }
+  // prueba a poner algo en un día sin tocar el viaje: dice si cabe y, si no, por qué
+  test(trip, i, s, k = this.slot(trip, i, s)) {
+    const st = trip.days[i].stops, a = this.load(trip, i), T = this.with(trip, i, [...st.slice(0, k), s, ...st.slice(k)]), S = this.schedule(T, i), b = this.load(T, i, S), old = new Set(), why = [];
+    this.schedule(trip, i).rows.forEach((r, j) => { if (r.w.some(w => w[0] === 'bad')) old.add(st[j]); });
+    S.rows.forEach((r, j) => { const w = r.w.find(w => w[0] === 'bad'); if (w && !old.has(T.days[i].stops[j])) why.push([r.p.n, w[1]]); });
+    return { i, k, s, T, S, load: b, why, over: b.over > a.over + 4 ? b.over : 0, ok: !(b.over > a.over + 4) && b.bad <= a.bad };
+  }
+  // un restaurante ocupa el turno de una comida que falte; lo demás entra tal cual
+  forms(trip, i, s) {
+    const p = this.full(s); if (s.fix != null) return [s]; const { eat, ...x } = s, g = (p.g || []).join(' '), kk = p.k || ''; if (p.t !== 'c') return [x];
+    if ((p.m ?? 50) < 30) { const Q = trip.days[i].stops.map(y => this.full(y)).filter(y => y.t === 'c' && y.m < 30); return Q.length > 1 || Q.some(y => (y.g || []).join() === (p.g || []).join()) ? [] : [x]; } // dos cositas de pasada por día, y no del mismo tipo
+    const sweet = /postre/.test(g) || SWEET.test(kk), am = /desayuno/.test(g) || MORN.test(kk);
+    return this.meals(trip, i).miss.filter(m => m === 'desayuno' ? am : m === 'antojo' ? sweet : !sweet).map(m => ({ ...x, eat: m }));
+  }
+  // dos comidas de verdad con menos de una hora larga entre una y otra
+  crowd(S, k) {
+    const food = r => r.p.t === 'c' && r.p.m >= 30 && !(r.p.g || []).includes('postre'), a = S.rows[k]; if (!food(a)) return false;
+    return S.rows.some((b, q) => q !== k && food(b) && (q < k ? a.beg - b.end : b.beg - a.end) < 75);
+  }
+  crowded(S) { return S.rows.filter((_, k) => this.crowd(S, k)).length; }
+  // días donde de verdad cabe, del más conveniente al menos
+  room(trip, s, skip = [], max = 1) {
+    const p = this.full(s), id = s.p || s.n, out = [];
+    for (const f of this.fitDays(trip, p)) {
+      if (skip.includes(f.i) || trip.days[f.i].stops.some(y => (y.p || y.n) === id)) continue;
+      const o = this.forms(trip, f.i, s).map(q => this.test(trip, f.i, q)).filter(r => r.ok && r.load.act <= HEAVY && !this.crowd(r.S, r.k)).sort((a, b) => a.load.travel - b.load.travel)[0]; if (o) { out.push({ ...f, ...o, near: f.s, s: o.s }); if (out.length >= max) break; }
+    }
+    return out;
+  }
+  // descarga un día que no da más: reordena, y lo que no quepa va al día donde sí, o a imperdibles
+  relieve(trip, i, keep = new Set()) {
+    let T = { ...trip, days: trip.days.map(d => ({ ...d, stops: d.stops.slice() })), saved: (trip.saved || []).slice() }; const moves = [], pen = L => L.over + 90 * L.bad;
+    const tidy = () => { const o = this.optimize(T, i); if (o) { const X = this.with(T, i, o); if (pen(this.load(X, i)) <= pen(this.load(T, i))) T = X; } }; tidy();
+    for (let q = 0; q < 6 && this.schedule(T, i).rows.some(r => r.late) && (T.days[i].at ?? 540) > 465 && T.days[i].stops[0]?.role !== 'arr'; q++) T.days[i].at = (T.days[i].at ?? 540) - 15;
+    for (let q = 0; q < 14; q++) {
+      const L = this.load(T, i); if (!L.over && !L.bad) break; const st = T.days[i].stops; let b = null;
+      st.forEach((s, j) => { if (s.role || s.fix != null || keep.has(s.p || s.n)) return; const p = this.full(s), X = this.with(T, i, st.filter((_, k) => k !== j)), c = pen(this.load(X, i)) + (p.g?.includes('iconos') ? 25 : 0) + (s.eat ? 45 : 0) + (s.note ? 20 : 0); if (!b || c < b.c) b = { c, j, X, s }; });
+      if (!b) break; T = b.X; const { eat, ...s } = b.s; if (this.full(s).t === 'h') { moves.push({ s, gone: true }); continue; } const to = this.room(T, s, [i])[0]; if (to) T = to.T; else T = { ...T, saved: [...T.saved, s] }; moves.push({ s, to: to ? to.i : null });
+    }
+    if (moves.length) tidy(); return { T, moves };
+  }
+  // reparte una lista de cosas en los días que ya existen
+  spread(trip, items) {
+    let T = { ...trip, days: trip.days.map(d => ({ ...d, stops: d.stops.slice() })), saved: (trip.saved || []).slice() }; const put = [], left = [], val = s => { const p = this.full(s); return (s.fix != null ? 500 : 0) + (s.day != null ? 300 : 0) + (p.g?.includes('iconos') ? 60 : 0) + (p.t === 'c' ? 0 : 40) + Math.min(120, p.m || 45) / 4; };
+    for (const it of items.slice().sort((a, b) => val(b) - val(a))) {
+      const { day, ...s } = it, id = s.p || s.n; let to = null;
+      if (day != null) { const r = this.forms(T, day, s).concat([s]).map(q => this.test(T, day, q)).sort((a, b) => b.ok - a.ok)[0]; to = { ...r, i: day }; } else to = this.room(T, s)[0];
+      if (to) { T = { ...to.T, saved: T.saved.filter(x => (x.p || x.n) !== id) }; put.push({ s: to.s, i: to.i }); }
+      else { left.push(s); if (!T.saved.some(x => (x.p || x.n) === id)) T = { ...T, saved: [...T.saved, s] }; }
+    }
+    for (const i of new Set(put.map(x => x.i))) { const o = this.optimize(T, i); if (o) { const X = this.with(T, i, o), a = this.load(T, i), b = this.load(X, i); if (b.bad <= a.bad && b.over <= a.over && b.travel < a.travel) T = X; } }
+    return { T, put, left };
+  }
   // must: lugares que piden, con día (índice) y hora si ya los tienen agendados. asks: qué quieren cada día ('x' sorpresa, 'l:museos', 'z:soho', 'rest')
-  generate({ start, days, base, zones, likes, pace, free, must = [], meals = 3, asks = [], cap = [], list = [] }) {
-    const H0 = { suave: 300, normal: 420, intenso: 540 }[pace] || 420, usedPl = new Set(), idP = p => this.by[p.id] ? p.id : p.n, mean = L => [L.reduce((a, l) => a + l[0], 0) / L.length, L.reduce((a, l) => a + l[1], 0) / L.length];
-    const out = Array.from({ length: days }, () => ({ title: '', at: 540, stops: [] })), used = new Set(must.filter(m => m.day != null).map(idP)), any = must.filter(m => m.day == null);
+  generate({ start, days, base, zones, likes, pace, free, must = [], meals = 3, asks = [], cap = [], list = [], at = 540, till = 1320 }) {
+    const H0 = Math.max(60, Math.min({ suave: 300, normal: 420, intenso: 540 }[pace] || 420, till - at - 50 * Math.min(meals, 3) - 60)), usedPl = new Set(), idP = p => this.by[p.id] ? p.id : p.n, mean = L => [L.reduce((a, l) => a + l[0], 0) / L.length, L.reduce((a, l) => a + l[1], 0) / L.length];
+    const out = Array.from({ length: days }, () => ({ title: '', at, stops: [] })), used = new Set(must.filter(m => m.day != null).map(idP)), any = must.filter(m => m.day == null);
     const open = (p, date) => this.hours(p, date) !== 0, okCost = p => !free || (p.t === 'c' ? p.c <= 1 : p.c === 0), dur0 = m => m.m ?? this.by[m.id]?.m ?? 60;
     const toStop = m => ({ ...(this.by[m.id] ? { p: m.id } : { n: m.n, a: m.a, ll: m.ll, t: m.t || 'v', m: m.m ?? 60 }), ...(m.fix != null ? { fix: m.fix } : {}) });
     const mustId = new Set(any.map(idP)), isMust = p => mustId.has(p.id), cen = pl => mean(pl.p.map(i => this.by[i].ll));
@@ -222,7 +306,7 @@ export class Planner {
     for (const i of order) {
       const date = addDays(start, i), A = must.filter(m => m.day === i), ask = asks[i] || 'x', H = Math.min(H0, cap[i] ?? H0) - A.reduce((a, m) => a + dur0(m) + 14, 0), lk = ask.startsWith('l:') ? [ask.slice(2)] : likes, zn = ask.startsWith('z:') ? [ask.slice(2)] : zones, ac = A.length ? mean(A.map(m => m.v?.[0] || this.by[m.id]?.v?.[0] || m.ll)) : cap[i] < 300 && base && ask === 'x' ? base.ll : null;
       const title = A.length > 1 ? A.map(m => m.n).slice(0, 3).join(', ') : A.length ? `${A[0].n} y alrededores` : '', free0 = cap[i] == null ? 'Día libre' : i ? 'Día de regreso' : 'Día de llegada';
-      if (ask === 'rest' || H < 45) { out[i] = { title: title || free0, at: 540, stops: A.map(toStop) }; continue; }
+      if (ask === 'rest' || H < 45) { out[i] = { title: title || free0, at, stops: A.map(toStop) }; continue; }
       let best = null;
       for (const pl of this.C.plans) {
         if (usedPl.has(pl.id) || pl.id === 'noche' || pl.id === 'lluvia') continue;
@@ -248,7 +332,7 @@ export class Planner {
       while (sum() > H + 45 && ps.length > (ac ? 0 : 2)) { const j = ps.map((p, x) => [x, (p.g.some(g => lk.includes(g)) ? 2 : 0) + (p.g.includes('iconos') ? 1 : 0) + (p.t === 'c' && ps.filter(y => y.t === 'c').length === 1 ? 3 : 0) + (isMust(p) ? 99 : 0) - p.m / 100 - (ac ? dist(p.ll, ac) / 900 : 0)]).sort((a, b) => a[1] - b[1])[0][0]; ps.splice(j, 1); }
       ps.forEach(p => used.add(p.id));
       const whole = best && !far && best.pl.p.length - best.ps.length < 2 && best.ps[0]?.id === best.pl.p[0];
-      out[i] = { title: title || (whole ? best.pl.n : far ? 'Cerca del hotel' : this.C.Z[best.pl.z] || best.pl.n), at: 540, stops: [...A.map(toStop), ...ps.map(p => ({ p: p.id }))] };
+      out[i] = { title: title || (whole ? best.pl.n : far ? 'Cerca del hotel' : this.C.Z[best.pl.z] || best.pl.n), at, stops: [...A.map(toStop), ...ps.map(p => ({ p: p.id }))] };
     }
     // lo que no se quieren perder y no tiene día: al más cercano en que esté abierto, y si no cabe sale otra cosa
     const keep = new Set(must.map(idP)), idOf = s => s.p || s.n;
@@ -262,11 +346,11 @@ export class Planner {
   }
   // si una reserva queda tarde: sale más temprano, y si no alcanza quita lo que nadie pidió. Devuelve lo que salió
   settle(trip, i, keep = new Set()) {
-    const d = trip.days[i], gone = []; d.at ??= 540;
+    const d = trip.days[i], gone = [], at0 = d.at ??= 540;
     for (let n = 0; n < 40; n++) {
       const S = this.schedule(trip, i), j = S.rows.findIndex(r => r.late); if (j < 0) break;
       if (d.at > 465 && d.stops[0]?.role !== 'arr') { d.at -= 15; continue; }
-      const k = d.stops.findLastIndex((s, q) => q < j && s.fix == null && !s.role && !keep.has(s.p || s.n)); if (k < 0) break; gone.push(...d.stops.splice(k, 1)); d.at = 540;
+      const k = d.stops.findLastIndex((s, q) => q < j && s.fix == null && !s.role && !keep.has(s.p || s.n)); if (k < 0) break; gone.push(...d.stops.splice(k, 1)); d.at = at0;
     }
     // sin nada antes de la reserva no hace falta madrugar
     const S = this.schedule(trip, i), f = d.stops[0]; if (f?.fix != null && !f.role && S.rows[0]) d.at = Math.max(390, Math.floor((f.fix - (f.lead ?? S.rows[0].p.lead ?? 0) - (S.rows[0].leg?.min || 0) - 10) / 5) * 5);
@@ -319,13 +403,13 @@ const packS = s => { const a = [s.p || [s.n, s.a || '', ...s.ll, s.t || 'v'], s.
 const unS = (x, id) => { if (typeof x === 'string') return { id: id(), p: x }; const [w, m, fix, note, go, n, e] = x, o = { id: id() }; if (typeof w === 'string') o.p = w; else Object.assign(o, { n: w[0], a: w[1], ll: [w[2], w[3]], t: w[4] }); if (m) o.m = m; if (fix) o.fix = fix; if (note) o.note = note; if (go) o.go = go; if (n) o.n = n; if (Number.isInteger(e) && EAT[e]) o.eat = EAT[e]; return o; };
 // kind: vacío es el viaje completo, 'x' una copia pública sin fechas ni datos personales, 'd' un solo día
 export async function pack(t, { pub = false, one = false } = {}) {
-  const j = { n: t.name, s: pub ? 0 : t.start, b: t.base ? [t.base.n, t.base.a, ...t.base.ll] : 0, d: t.days.map(d => [d.title || 0, d.at ?? 540, (d.out === false ? 0 : 1) + (d.back === false ? 0 : 2), d.note || 0, real(d).map(packS), ...(d.meals != null ? [d.meals] : [])]), g: (t.saved || []).map(packS) };
-  if (!pub && !one) j.i = t.id; if (t.meals != null) j.c = t.meals; if (t.notes && !pub && !one) j.o = t.notes; if (pub) j.x = 1; if (one) j.k = 1; if (t.stay && !pub) j.y = ['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map(k => t.stay[k] ?? null);
+  const j = { n: t.name, s: pub ? 0 : t.start, b: t.base ? [t.base.n, t.base.a, ...t.base.ll] : 0, d: t.days.map(d => [d.title || 0, d.at ?? 540, (d.out === false ? 0 : 1) + (d.back === false ? 0 : 2), d.note || 0, real(d).map(packS), ...(d.till != null ? [d.meals ?? null, d.till] : d.meals != null ? [d.meals] : [])]), g: (t.saved || []).map(packS) };
+  if (!pub && !one) j.i = t.id; if (t.meals != null) j.c = t.meals; if (t.till != null) j.l = t.till; if (t.notes && !pub && !one) j.o = t.notes; if (pub) j.x = 1; if (one) j.k = 1; if (t.stay && !pub) j.y = ['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map(k => t.stay[k] ?? null);
   return b64(await pipe(new TextEncoder().encode(JSON.stringify(j)), new CompressionStream('deflate-raw')));
 }
 export async function unpack(s, id) {
   if (typeof s !== 'string' || s.length > 60000) throw new Error('muy grande');
   const j = JSON.parse(new TextDecoder().decode(await pipe(un64(s), new DecompressionStream('deflate-raw'))));
   if (!(j.x || okDate(j.s)) || !Array.isArray(j.d)) throw new Error('formato');
-  return { pub: !!j.x, one: !!j.k, trip: { id: String(j.i || id()), name: String(j.n || 'Viaje'), start: j.x ? null : j.s, meals: j.c, notes: typeof j.o === 'string' ? j.o : '', stay: Array.isArray(j.y) ? Object.fromEntries(['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map((k, i) => [k, j.y[i]])) : null, base: j.b ? { n: j.b[0], a: j.b[1], ll: [+j.b[2], +j.b[3]] } : null, days: j.d.map(([title, at, f, note, st, meals]) => ({ title: title || '', at, out: !!(f & 1), back: !!(f & 2), note: note || '', meals, stops: st.map(x => unS(x, id)) })), saved: (j.g || []).map(x => unS(x, id)) } };
+  return { pub: !!j.x, one: !!j.k, trip: { id: String(j.i || id()), name: String(j.n || 'Viaje'), start: j.x ? null : j.s, meals: j.c, till: j.l, notes: typeof j.o === 'string' ? j.o : '', stay: Array.isArray(j.y) ? Object.fromEntries(['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map((k, i) => [k, j.y[i]])) : null, base: j.b ? { n: j.b[0], a: j.b[1], ll: [+j.b[2], +j.b[3]] } : null, days: j.d.map(([title, at, f, note, st, meals, till]) => ({ title: title || '', at, out: !!(f & 1), back: !!(f & 2), note: note || '', meals, till, stops: st.map(x => unS(x, id)) })), saved: (j.g || []).map(x => unS(x, id)) } };
 }

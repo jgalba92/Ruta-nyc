@@ -11,7 +11,7 @@ const intl = o => { const k = lang + JSON.stringify(o); return F[k] ||= new Intl
 // «a» entre dos fechas u horas
 export const range = (a, b) => `${a} ${{ en: 'to', fr: 'à' }[lang] || 'a'} ${b}`;
 export const weekday = (iso, w = 'long') => intl({ weekday: w }).format(day(iso)).replace(/\.$/, '');
-export const shortDate = iso => intl({ weekday: 'short', day: 'numeric', month: 'short' }).format(day(iso)).replace(/^(\p{L}+)\./u, '$1');
+export const shortDate = iso => intl({ weekday: 'short', day: 'numeric', month: 'short' }).format(day(iso)).replace(/^(\p{L}+)\./u, '$1').replace(/\.$/, '');
 export const firstLang = () => { let s; try { s = localStorage.getItem('ruta-nyc-lang'); } catch {} if (Object.hasOwn(LANGS, s ?? '')) return s; const b = (navigator.languages || [navigator.language || 'es']).map(x => x.slice(0, 2)); return Object.hasOwn(LANGS, b[0]) ? b[0] : 'en'; };
 export async function setLang(l, save) {
   if (!Object.hasOwn(LANGS, l)) l = 'es';

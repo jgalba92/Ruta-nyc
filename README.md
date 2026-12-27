@@ -26,6 +26,10 @@ No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en ca
 | `config.js` | Claves opcionales de Google |
 | `vendor/LICENSES.txt` | Licencias del código y las letras de terceros |
 
+### Cuánto cabe en un día
+
+`plan.js` suma visitas, trayectos y comidas contra la hora tope (10 p. m. si nadie la cambia) o la salida al aeropuerto. Con eso la app avisa antes de alargar un día, reparte varias cosas a la vez (`spread`) y descarga un día que no da más (`relieve`). `review.js` revisa el viaje completo y propone cambios con su motivo; ninguno se aplica sin tocar el botón.
+
 ## Google como mapa base
 
 Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave. Si además quieres que el mapa principal sea el de Google, crea una clave de Maps JavaScript API en Google Cloud, restríngela a `https://jgalba92.github.io/*` y sigue los pasos de `config.js`. Ahí mismo puedes poner una clave gratuita de Maps Embed API para que el recuadro con el puntaje de cada lugar use la vía oficial de Google.
