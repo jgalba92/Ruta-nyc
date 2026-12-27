@@ -1,5 +1,5 @@
-import { Router, parseAlerts, dist, nyEpoch, CROSS } from './router.js?v=4';
-import { Planner, addDays, dow, fmt, dur, DOW, pack, unpack } from './plan.js?v=4';
+import { Router, parseAlerts, dist, nyEpoch, CROSS } from './router.js?v=5';
+import { Planner, addDays, dow, fmt, dur, DOW, pack, unpack } from './plan.js?v=5';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -199,7 +199,7 @@ function createTrip() {
   const t = { id: uid(), name: d.name || 'Nueva York', start: d.start, base: d.base, days, saved: [] };
   days.forEach((x, i) => { const o = PL.optimize(t, i); if (o) x.stops = o; });
   close(); draft = null; openDay = 0; tab = 'viaje';
-  change('Itinerario creado', () => { store.trips[t.id] = t; store.cur = t.id; });
+  change('Itinerario creado', () => { store.trips[t.id] = t; store.cur = t.id; }); $('#panel').scrollTop = 0;
 }
 
 /* ---------- búsqueda ---------- */
@@ -391,7 +391,7 @@ async function takeTrip(raw) {
   }
   putTrip(t);
 }
-function putTrip(t) { close(); const ds = dates(t), k = ds.indexOf(nyToday()); openDay = k >= 0 ? k : 0; tab = 'viaje'; change(`Itinerario ${t.name} guardado en este teléfono`, () => { store.trips[t.id] = t; store.cur = t.id; }); }
+function putTrip(t) { close(); const ds = dates(t), k = ds.indexOf(nyToday()); openDay = k >= 0 ? k : 0; tab = 'viaje'; change(`Itinerario ${t.name} guardado en este teléfono`, () => { store.trips[t.id] = t; store.cur = t.id; }); $('#panel').scrollTop = 0; }
 function gSheet(a, b, w, n) { show(`Hasta ${h(n)}`, `<iframe class="gm" style="height:56vh;margin-top:0" title="Ruta en Google Maps" src="${gmEmb(a, b, w)}"></iframe><p class="muted" style="margin-top:8px">Google calcula con la hora actual. Para navegar en vivo abre la app.</p><div class="btns" style="margin-top:12px"><a class="b p" target="_blank" rel="noopener" href="${gmDir(a, b, w)}">Abrir la app de Google Maps</a></div>`); }
 
 /* ---------- acciones ---------- */
