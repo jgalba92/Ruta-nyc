@@ -1,5 +1,5 @@
-import { Router, parseAlerts, dist, nyEpoch, CROSS } from './router.js';
-import { Planner, addDays, dow, fmt, dur, DOW, pack, unpack } from './plan.js';
+import { Router, parseAlerts, dist, nyEpoch, CROSS } from './router.js?v=4';
+import { Planner, addDays, dow, fmt, dur, DOW, pack, unpack } from './plan.js?v=4';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
