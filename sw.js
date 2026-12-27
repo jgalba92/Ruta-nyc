@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para poder ver el itinerario sin señal en el metro.
-const V = 'ruta-nyc-8';
-const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'router.js', 'plan.js', 'mosaic.js', 'mapstyle.js', 'share.js', 'i18n.js', 'pdf.js', 'config.js', 'data/subway.json', 'data/places.json', 'data/grades.json', 'data/osm.json', 'data/map-style.json', 'data/alerts.json', 'data/fonts.json', 'vendor/pdf-title.ttf', 'vendor/pdf-text.ttf', 'vendor/pdf-bold.ttf', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/sortable.min.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js', 'vendor/jost.woff2', 'vendor/figtree.woff2', 'icon.svg', 'manifest.webmanifest'];
+const V = 'ruta-nyc-9';
+const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'router.js', 'plan.js', 'mosaic.js', 'mapstyle.js', 'share.js', 'i18n.js', 'pdf.js', 'config.js', 'data/subway.json', 'data/places.json', 'data/grades.json', 'data/osm.json', 'data/map-style.json', 'data/alerts.json', 'data/en.json', 'data/pt.json', 'data/fr.json', 'data/fonts.json', 'vendor/pdf-title.ttf', 'vendor/pdf-text.ttf', 'vendor/pdf-bold.ttf', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/sortable.min.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js', 'vendor/jost.woff2', 'vendor/figtree.woff2', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => c.addAll(CORE.map(u => new Request(u, { cache: 'reload' }))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

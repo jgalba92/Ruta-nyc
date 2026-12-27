@@ -1,7 +1,7 @@
 // Compartir: copia sin datos personales, versión en texto y versión en imagen.
-import { addDays, fmt, dur } from './plan.js?v=8';
-import { tr, range } from './i18n.js?v=8';
-import { paint } from './mosaic.js?v=8';
+import { addDays, fmt, dur } from './plan.js?v=9';
+import { tr, range } from './i18n.js?v=9';
+import { paint } from './mosaic.js?v=9';
 
 export const only = (t, i) => { const y = t.stay, a = !i, z = i === t.days.length - 1; return { ...t, start: addDays(t.start, i), days: [t.days[i]], saved: [], stay: y && (a || z) ? { ...y, at: a ? y.at : null, ci: a ? y.ci : null, dt: z ? y.dt : null, co: z ? y.co : null } : null }; };
 // quita hotel, notas y reservas; las fechas se omiten al empaquetar y al escribir

@@ -18,6 +18,7 @@ No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en ca
 | `i18n.js` | Idiomas: traduce la interfaz con `data/<idioma>.json` |
 | `mosaic.js` | Skyline en teselas de la cabecera |
 | `mapstyle.js` | Colores del mapa base |
+| `data/en.json`, `pt.json`, `fr.json` | Traducciones: frase en español y su versión |
 | `data/subway.json` | Red de metro sacada del GTFS que publica la MTA |
 | `data/alerts.json` | Copia de los avisos de servicio de la MTA, con su fecha |
 | `data/places.json` | Lugares, planes por zona y consejos con su fuente, y autor y licencia de cada foto |

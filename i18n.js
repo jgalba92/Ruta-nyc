@@ -1,31 +1,37 @@
 // Idiomas. La app está escrita en español; aquí se cambia el texto justo antes de mostrarlo.
 // Cada idioma es un archivo data/<código>.json: { "frase en español": "traducción" }. «{}» marca lo que cambia y «{n}» un número.
-export const LANGS = { es: 'Español' };
+export const LANGS = { es: 'Español', en: 'English', pt: 'Português', fr: 'Français' };
 const LOC = { es: 'es-CO', en: 'en-US', pt: 'pt-BR', fr: 'fr-FR' };
 export let lang = 'es';
-let D = null, P = [], memo = new Map();
+// estas solo se usan al final, porque calzan con casi cualquier texto
+const LOOSE = ['{} ({n})', '{}: {}', '{} y {}'];
+let D = null, P = [], Q = [], memo = new Map();
 const day = iso => new Date(iso + 'T12:00:00Z'), F = {};
 const intl = o => { const k = lang + JSON.stringify(o); return F[k] ||= new Intl.DateTimeFormat(LOC[lang], { ...o, timeZone: 'UTC' }); };
 // «a» entre dos fechas u horas
 export const range = (a, b) => `${a} ${{ en: 'to', fr: 'à' }[lang] || 'a'} ${b}`;
 export const weekday = (iso, w = 'long') => intl({ weekday: w }).format(day(iso)).replace(/\.$/, '');
 export const shortDate = iso => intl({ weekday: 'short', day: 'numeric', month: 'short' }).format(day(iso)).replace(/^(\p{L}+)\./u, '$1');
-export const firstLang = () => { let s; try { s = localStorage.getItem('ruta-nyc-lang'); } catch {} if (Object.hasOwn(LANGS, s ?? '')) return s; const b = (navigator.languages || [navigator.language || 'es']).map(x => x.slice(0, 2)); return Object.hasOwn(LANGS, b[0]) ? b[0] : 'es'; };
+export const firstLang = () => { let s; try { s = localStorage.getItem('ruta-nyc-lang'); } catch {} if (Object.hasOwn(LANGS, s ?? '')) return s; const b = (navigator.languages || [navigator.language || 'es']).map(x => x.slice(0, 2)); return Object.hasOwn(LANGS, b[0]) ? b[0] : 'en'; };
 export async function setLang(l, save) {
   if (!Object.hasOwn(LANGS, l)) l = 'es';
   const d = l === 'es' ? null : await fetch(`data/${l}.json`).then(r => { if (!r.ok) throw 0; return r.json(); });
   lang = l; D = d; memo = new Map(); document.documentElement.lang = l; if (save) try { localStorage.setItem('ruta-nyc-lang', l); } catch {}
   D = d && new Map(Object.entries(d));
-  P = d ? Object.entries(d).filter(([k]) => k.includes('{')).map(([k, v]) => [new RegExp('^' + k.split(/(\{n?\})/).map(x => x === '{}' ? '(.+?)' : x === '{n}' ? '([\\d.,]+)' : x.replace(/[.*+?^$()|[\]\\]/g, '\\$&')).join('') + '$', 's'), v]) : [];
+  const rx = E => E.filter(([k]) => k.includes('{')).map(([k, v]) => [new RegExp('^' + k.split(/(\{n?\})/).map(x => x === '{}' ? '(.+?)' : x === '{n}' ? '([\\d.,]+)' : x.replace(/[.*+?^$()|[\]\\]/g, '\\$&')).join('') + '$', 's'), v]);
+  P = d ? rx(Object.entries(d).filter(([k]) => !LOOSE.includes(k))) : []; Q = d ? rx(Object.entries(d).filter(([k]) => LOOSE.includes(k))) : [];
 }
 export function tr(s) {
   if (!D || !s) return s; const c = memo.get(s); if (c != null) return c;
-  const o = one(s) ?? parts(s); if (o === s && globalThis.__miss) globalThis.__miss.add(s); if (memo.size > 6000) memo.clear(); memo.set(s, o); return o;
+  let o = one(s); if (o == null) { o = parts(s); if (o === s) o = pat(s, Q) ?? s; } if (memo.size > 6000) memo.clear(); memo.set(s, o); return o;
 }
 function one(s) {
   if (D.has(s)) return D.get(s);
   if (s.endsWith('.') && D.has(s.slice(0, -1))) return D.get(s.slice(0, -1)) + '.';
-  for (const [re, v] of P) { const m = re.exec(s); if (m) { let i = 1; return v.replace(/\{(\d?)\}/g, (_, n) => tr(m[n ? +n : i++])); } }
+  return pat(s, P);
+}
+function pat(s, L) {
+  for (const [re, v] of L) { const m = re.exec(s); if (m) { let i = 1; return v.replace(/\{(\d?)n?\}/g, (_, n) => tr(m[n ? +n : i++])); } }
   return null;
 }
 // sin frase exacta: prueba por partes, porque varias líneas se arman uniendo datos con puntos o comas

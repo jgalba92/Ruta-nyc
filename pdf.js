@@ -1,7 +1,7 @@
 // Escribe el itinerario en un PDF, sin servidor ni librerías: texto real que se puede buscar, enlaces a Google Maps y letras incluidas.
-import { addDays, fmt, dur, cost } from './plan.js?v=8';
-import { tr, range, lang } from './i18n.js?v=8';
-import { paint } from './mosaic.js?v=8';
+import { addDays, fmt, dur, cost } from './plan.js?v=9';
+import { tr, range, lang } from './i18n.js?v=9';
+import { paint } from './mosaic.js?v=9';
 
 const W = 595.28, H = 841.89, M = 44, INK = '#14233f', DIM = '#54647c', ACT = '#1e4f9c';
 const n2 = v => +v.toFixed(2), rgb = c => [1, 3, 5].map(i => n2(parseInt(c.length === 4 ? c[(i + 1) / 2] + c[(i + 1) / 2] : c.slice(i, i + 2), 16) / 255)).join(' ');
@@ -74,7 +74,7 @@ export async function tripPDF(t, { PL, NET, T, dayName, pub, maps }) {
     let num = 0;
     S.rows.forEach((r, j) => {
       const s = d.stops[j], p = r.p; if (r.leg) { room(78); legLines(r.leg); }
-      const nm = D.wrap(tr(p.n), wide, 12.5, 'title'), sub = r.role === 'dep' ? `Estar en el aeropuerto a las ${fmt(r.due)}` : r.role === 'bag' ? `Salgan a más tardar a las ${fmt(r.go)}` : r.role === 'arr' ? `Unos ${dur(p.m)} para salir del aeropuerto` : `${p.a}${p.m && !r.role ? `, ${dur(p.m)}` : ''}`;
+      const nm = D.wrap(tr(p.n), wide, 12.5, 'title'), sub = r.role === 'dep' ? `Estar en el aeropuerto a las ${fmt(r.due)}` : r.role === 'bag' ? `Salgan a más tardar a las ${fmt(r.go)}` : r.role === 'arr' ? `Unos ${dur(p.m)} para salir del aeropuerto` : `${tr(p.a)}${p.m && !r.role ? `, ${dur(p.m)}` : ''}`;
       const L = [...D.wrap(r.role ? tr(sub) : [sub, PL.by[p.p] && cost(p) ? tr(cost(p)) : '', /^[ABC]$/.test(p.gr?.[0] || '') ? tr(`Sanidad ${p.gr[0]}`) : ''].filter(Boolean).join('. '), wide, 9.5).map(l => [l, 'text', DIM]), ...(p.t === 'c' && p.o ? D.wrap(tr(`Pide: ${p.o}`), wide, 9.5).map(l => [l, 'bold', INK]) : []), ...(s.note && !pub ? D.wrap(s.note, wide, 9.5).map(l => [l, 'text', INK]) : [])];
       room(nm.length * 15 + L.length * 12.5 + 10); const y0 = y;
       D.box(M, y - 11.5, 16, 16, (T[p.t] || T.v)[2], 4); if (!r.role) { const q = String(++num); D.text(q, M + 8 - D.width(q, 'bold', 9.5) / 2, y, 9.5, 'bold', '#ffffff'); }
