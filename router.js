@@ -8,6 +8,16 @@ export function dist(a, b) {
 const WALK = 75;            // metros por minuto
 export const walkMin = (a, b) => (dist(a, b) * 1.28) / WALK;   // 1.28 compensa la cuadrícula
 
+// lado oeste del Hudson: el metro no llega, hay que cruzar en PATH, tren o bus
+const HUD = [[40.49, -74.3], [40.6, -74.22], [40.645, -74.2], [40.651, -74.03], [40.7, -74.028], [40.76, -74.008], [40.82, -73.968], [40.88, -73.932], [40.95, -73.905]];
+export function isNJ([la, lo]) {
+  if (la > 40.685 && la < 40.703 && lo > -74.05 && lo < -74.036) return false;
+  for (let i = 0; i < HUD.length - 1; i++) { const [a, x] = HUD[i], [b, y] = HUD[i + 1]; if (la >= a && la <= b) return lo < x + (y - x) * (la - a) / (b - a); }
+  return lo < -74.26;
+}
+export const GATES = [['World Trade Center', [40.71154, -74.01142]], ['33 St con 6th Ave', [40.7491, -73.9882]]];
+export const CROSS = 25;
+
 export function nyEpoch(date, min) {
   const [y, m, d] = date.split('-').map(Number);
   const guess = Date.UTC(y, m - 1, d, 0, min);
@@ -55,6 +65,7 @@ export class Router {
       const r = this.search(from, to, date, min);
       if (r && (mode === 'metro' || r.cost < w - 2)) out = r;
     }
+    if (out === walk && w > 75) out = { ...walk, far: true };
     if (this.memo.size > 4000) this.memo.clear();
     this.memo.set(key, out); return out;
   }

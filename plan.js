@@ -1,5 +1,5 @@
 // Horario del día, orden de paradas y generador de itinerarios.
-import { dist } from './router.js';
+import { dist, isNJ, GATES, CROSS } from './router.js';
 
 export const DOW = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 export const addDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number), t = new Date(y, m - 1, d + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
@@ -18,7 +18,13 @@ export class Planner {
     const w = dow(date); if (p.x?.includes(w)) return 0;
     return p.h ? p.h[w] || p.h['*'] || null : null;
   }
-  leg(a, b, date, t, mode, extra = 0) { const r = this.R.route(a, b, date, t, mode); return extra ? { ...r, min: r.min + extra, extra } : r; }
+  leg(a, b, date, t, mode, extra = 0) {
+    const A = isNJ(a), B = isNJ(b);
+    if (A !== B) {
+      const best = GATES.map(([n, g]) => ({ n, g, r: A ? this.R.route(g, b, date, t + CROSS, mode) : this.R.route(a, g, date, t, mode) })).sort((x, y) => x.r.min - y.r.min)[0];
+      return { ...best.r, min: best.r.min + CROSS + extra, extra, nj: A ? 'in' : 'out', gate: best.n, gll: best.g };
+    }
+    const r = this.R.route(a, b, date, t, mode); return extra ? { ...r, min: r.min + extra, extra } : r; }
   schedule(trip, i) {
     const day = trip.days[i], date = addDays(trip.start, i), rows = [];
     let t = day.at ?? 540, cur = day.out !== false && trip.base ? trip.base.ll : null, prevV = null;

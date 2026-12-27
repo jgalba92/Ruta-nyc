@@ -15,6 +15,7 @@ No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en ca
 | `plan.js` | Horarios, orden de paradas, generador de planes y enlace para compartir |
 | `data/subway.json` | Red de metro sacada del GTFS oficial de la MTA |
 | `data/places.json` | Lugares, planes por zona y consejos con su fuente |
+| `data/osm.json` | Hoteles, comida y atracciones de OpenStreetMap para buscar sin conexión |
 | `config.js` | Clave opcional de Google Maps |
 
 ## Google como mapa base
