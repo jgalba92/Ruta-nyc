@@ -1,5 +1,11 @@
 .git
 .github
 .assetsignore
-_headers
+.gitignore
+.wrangler
+node_modules
+worker
+wrangler.jsonc
+package.json
+package-lock.json
 README.md

@@ -6,7 +6,7 @@ Pones tu hotel, las fechas, los vuelos y lo que ya tienes reservado, dices qué 
 
 ## Cómo funciona
 
-No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Para pasarle uno a alguien se usa **Compartir**: el enlace lleva el itinerario adentro. Se puede mandar el viaje completo o un solo día, por WhatsApp, como PDF, como texto o como imagen.
+Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Lo único que usa un servidor es el formulario **Escríbenos**, y solo en la versión de Cloudflare. Para pasarle uno a alguien se usa **Compartir**: el enlace lleva el itinerario adentro. Se puede mandar el viaje completo o un solo día, por WhatsApp, como PDF, como texto o como imagen.
 
 | Archivo | Qué hace |
 | --- | --- |
@@ -23,7 +23,12 @@ No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en ca
 | `data/alerts.json` | Copia de los avisos de servicio de la MTA, con su fecha |
 | `data/places.json` | Lugares, planes por zona y consejos con su fuente, y autor y licencia de cada foto |
 | `data/osm.json` | Hoteles, comida y atracciones de OpenStreetMap para buscar sin conexión |
-| `config.js` | Claves opcionales de Google |
+| `legal.js` | Términos de uso y política de privacidad |
+| `config.js` | Claves opcionales de Google, conteo de visitas y datos de quien responde por la app |
+| `worker/index.js` | Recibe los mensajes de Escríbenos en Cloudflare |
+| `wrangler.jsonc` | Configuración de Cloudflare |
+| `_headers` | Protecciones que Cloudflare agrega a cada respuesta |
+| `.assetsignore` | Archivos del repositorio que no se publican |
 | `vendor/LICENSES.txt` | Licencias del código y las letras de terceros |
 
 ### Cuánto cabe en un día
@@ -32,13 +37,22 @@ No tiene servidor. Todo corre en el navegador y los itinerarios se guardan en ca
 
 Los cálculos largos son generadores (`roomG`, `relieveG`, `spreadG`, `reviewG`) que `work()` ejecuta en pedazos de unos 24 ms, para que la pantalla no se congele. Cada día guarda su hora de salida (`at`) y su hora tope (`till`); `fx` indica que la salida la eligió la persona.
 
+## Publicar en Cloudflare
+
+En el panel de Cloudflare: Workers & Pages, Create application, conectar GitHub, elegir solo este repositorio y Save and Deploy. No hay que cambiar ninguna opción: `wrangler.jsonc` ya trae el nombre, los archivos y la base de datos, que se crea sola la primera vez. Desde ahí cada cambio en `main` se publica solo, y GitHub Pages sigue funcionando igual.
+
+- **Mensajes:** quedan en la base D1, tabla `mensajes`. Se leen en el panel con `SELECT * FROM mensajes ORDER BY id DESC`. Una tarea semanal borra los que cumplen doce meses.
+- **Visitas:** se crea el sitio en Web Analytics, se pone el token en `vistas` de `config.js` y se agregan los dos dominios que dice ahí a la CSP. No carga cuando la página se abre con un viaje dentro del enlace.
+- **Correo de contacto:** al llenar `legal` en `config.js` la política muestra quién responde y el formulario empieza a pedir correo, con autorización.
+- **Probar en el computador:** `npm ci` y `npx wrangler dev`.
+
 ## Google como mapa base
 
 Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave. Si además quieres que el mapa principal sea el de Google, crea una clave de Maps JavaScript API en Google Cloud, restríngela a `https://jgalba92.github.io/*` y sigue los pasos de `config.js`. Ahí mismo puedes poner una clave gratuita de Maps Embed API para que el recuadro con el puntaje de cada lugar use la vía oficial de Google.
 
 ## Privacidad y seguridad
 
-- El itinerario vive en el teléfono y en los enlaces que cada quien comparte. El enlace no va cifrado: quien lo tenga ve hotel, fechas y notas. Para mandarlo a alguien que no viaja contigo usa la opción **Otra persona**, que quita esos datos.
+- El itinerario vive en el teléfono y en los enlaces que cada quien comparte. Nunca llega a la base de datos. El enlace no va cifrado: quien lo tenga ve hotel, fechas y notas. Para mandarlo a alguien que no viaja contigo usa la opción **Otra persona**, que quita esos datos.
 - La parte del enlace que lleva el itinerario va después de `#`, así que el navegador no la envía a ningún servidor.
 - Todo lo que llega por un enlace, un archivo o una búsqueda se valida y se muestra como texto. Una política de contenido (CSP) impide ejecutar código ajeno y limita las conexiones a los servicios que usa la app.
 - Salen a terceros: lo que se busca con "Buscar en internet" (Photon o Nominatim), las direcciones con número (NYC GeoSearch), el nombre del lugar que se abre (Google Maps y Wikipedia) y la zona del mapa que se mira (OpenFreeMap).

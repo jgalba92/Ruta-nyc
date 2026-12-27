@@ -1,0 +1,15 @@
+{
+  // Publicación en Cloudflare. Cada cambio en main se publica solo.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "rutas",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "assets": { "directory": ".", "run_worker_first": ["/api/*"] },
+  // sin id: Cloudflare crea la base la primera vez y la deja unida
+  "d1_databases": [{ "binding": "DB" }],
+  "ratelimits": [{ "name": "LIMITE", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
+  "triggers": { "crons": ["17 8 * * 1"] },
+  // solo se registran los errores propios, no quién visita
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } }
+}

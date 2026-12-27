@@ -1,7 +1,7 @@
 // Compartir: copia sin datos personales, versión en texto y versión en imagen.
-import { addDays, fmt, dur } from './plan.js?v=15';
-import { tr, range } from './i18n.js?v=15';
-import { paint } from './mosaic.js?v=15';
+import { addDays, fmt, dur } from './plan.js?v=16';
+import { tr, range } from './i18n.js?v=16';
+import { paint } from './mosaic.js?v=16';
 
 export const only = (t, i) => { const y = t.stay, a = !i, z = i === t.days.length - 1; return { ...t, start: addDays(t.start, i), days: [t.days[i]], saved: [], notes: '', stay: y && (a || z) ? { ...y, at: a ? y.at : null, ci: a ? y.ci : null, dt: z ? y.dt : null, co: z ? y.co : null } : null }; };
 // quita hotel, notas y reservas; las fechas se omiten al empaquetar y al escribir
@@ -51,6 +51,6 @@ export async function tripImage(t, { PL, NET, T, dayName, pub }) {
   const m = document.createElement('canvas'); paint(m, { w: W, h: HEAD - 40, dpr: 1, tile: 14, hmax: 11, hold: .6, snow: true, clear: 190 }); x.drawImage(m, 0, 0);
   x.fillStyle = '#fff'; x.font = '600 70px Jost, sans-serif'; let y = 98; const ttl = wrap(tr(one ? t.days[0].title || 'Día libre' : t.name), W - P * 2).slice(0, 2); for (const l of ttl) { x.fillText(l, P, y); y += 72; }
   x.font = '500 32px Figtree, sans-serif'; x.fillText(tr(pub ? (one ? 'Plan para un día en Nueva York' : `${t.days.length} días en Nueva York`) : one ? dayName(t.start) : range(dayName(t.start), dayName(addDays(t.start, t.days.length - 1)))), P, y - 18);
-  body(true); x.font = '500 25px Figtree, sans-serif'; x.fillStyle = '#5a6b82'; x.fillText('Ruta NYC, jgalba92.github.io/Ruta-nyc', P, H - 34);
+  body(true); x.font = '500 25px Figtree, sans-serif'; x.fillStyle = '#5a6b82'; x.fillText(`Ruta NYC, ${location.host}${location.pathname.replace(/\/(index\.html)?$/, '')}`, P, H - 34);
   return new Promise(ok => cv.toBlob(ok, 'image/png'));
 }

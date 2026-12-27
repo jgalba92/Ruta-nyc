@@ -1,7 +1,7 @@
 // Escribe el itinerario en un PDF, sin servidor ni librerías: texto real que se puede buscar, enlaces a Google Maps y letras incluidas.
-import { addDays, fmt, dur, cost } from './plan.js?v=15';
-import { tr, range, lang } from './i18n.js?v=15';
-import { paint } from './mosaic.js?v=15';
+import { addDays, fmt, dur, cost } from './plan.js?v=16';
+import { tr, range, lang } from './i18n.js?v=16';
+import { paint } from './mosaic.js?v=16';
 
 const W = 595.28, H = 841.89, M = 44, INK = '#14233f', DIM = '#54647c', ACT = '#1e4f9c';
 const n2 = v => +v.toFixed(2), rgb = c => [1, 3, 5].map(i => n2(parseInt(c.length === 4 ? c[(i + 1) / 2] + c[(i + 1) / 2] : c.slice(i, i + 2), 16) / 255)).join(' ');
@@ -87,6 +87,6 @@ export async function tripPDF(t, { PL, NET, T, dayName, pub, maps }) {
   if (sv.length) { y += 14; room(70); D.box(M, y - 15, R - M, 1, '#dbe3ed'); y += 12; D.text(tr('Imperdibles por ubicar'), M, y, 18, 'title'); y += 20; for (const p of sv) { const a = D.wrap(`${tr(p.n)}, ${p.a}${p.t === 'c' && p.o ? `. ${tr(`Pide: ${p.o}`)}` : ''}`, R - M - 16, 9.5); room(a.length * 12.5 + 3); D.box(M, y - 8, 8, 8, (T[p.t] || T.v)[2], 2); D.link(M, y - 9, R - M, a.length * 12.5, maps(p)); a.forEach(l => { D.text(l, M + 16, y, 9.5); y += 12.5; }); y += 3; } }
   if (t.notes && !pub && !one) { y += 14; room(70); D.box(M, y - 15, R - M, 1, '#dbe3ed'); y += 12; D.text(tr('Notas del viaje'), M, y, 18, 'title'); y += 20; for (const q of t.notes.split('\n')) for (const l of D.wrap(q, R - M, 10)) { room(14); D.text(l, M, y, 10); y += 14; } }
   y += 12; for (const l of D.wrap(tr('Toca un lugar para abrirlo en Google Maps. Las horas y los trayectos son aproximados. Los horarios del metro se obtuvieron de la MTA y pueden no estar al día. Ruta NYC no está afiliada a la MTA.'), R - M, 8.5)) { room(12); D.text(l, M, y, 8.5, 'text', DIM); y += 11; }
-  D.pages.forEach((p, i) => { D.p = p; const u = 'jgalba92.github.io/Ruta-nyc', q = `${i + 1} / ${D.pages.length}`; D.text(`Ruta NYC, ${u}`, M, H - 26, 8.5, 'text', DIM); D.link(M, H - 38, 190, 16, `https://${u}/`); D.text(q, R - D.width(q, 'text', 8.5), H - 26, 8.5, 'text', DIM); });
+  D.pages.forEach((p, i) => { D.p = p; const u = location.host + location.pathname.replace(/\/(index\.html)?$/, ''), q = `${i + 1} / ${D.pages.length}`; D.text(`Ruta NYC, ${u}`, M, H - 26, 8.5, 'text', DIM); D.link(M, H - 38, 190, 16, `https://${u}/`); D.text(q, R - D.width(q, 'text', 8.5), H - 26, 8.5, 'text', DIM); });
   return D.out(title);
 }
