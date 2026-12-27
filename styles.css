@@ -52,7 +52,7 @@ body[data-tab=guia] #mapwrap{display:none}
 #filters button.all{padding-left:12px}
 #filters button[aria-pressed=true]{background:var(--act);color:var(--acton)}
 .leaflet-control-attribution{font-size:10px!important;background:light-dark(#fffc,#101a2ccc)!important;color:var(--dim)!important}
-.osm{filter:saturate(.7)}@media(prefers-color-scheme:dark){.osm{filter:invert(1) hue-rotate(180deg) saturate(.5) brightness(.95) contrast(.88)}}
+.osm{filter:saturate(.42) brightness(1.06) contrast(.9)}@media(prefers-color-scheme:dark){.osm{filter:invert(1) hue-rotate(180deg) saturate(.5) brightness(.95) contrast(.88)}}
 .leaflet-bottom{bottom:52px}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--up);color:var(--ink)}
 .leaflet-popup-content-wrapper{border-radius:10px}
