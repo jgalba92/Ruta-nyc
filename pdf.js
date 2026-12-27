@@ -1,7 +1,7 @@
 // Escribe el itinerario en un PDF, sin servidor ni librerías: texto real que se puede buscar, enlaces a Google Maps y letras incluidas.
-import { addDays, fmt, dur, cost } from './plan.js?v=11';
-import { tr, range, lang } from './i18n.js?v=11';
-import { paint } from './mosaic.js?v=11';
+import { addDays, fmt, dur, cost } from './plan.js?v=12';
+import { tr, range, lang } from './i18n.js?v=12';
+import { paint } from './mosaic.js?v=12';
 
 const W = 595.28, H = 841.89, M = 44, INK = '#14233f', DIM = '#54647c', ACT = '#1e4f9c';
 const n2 = v => +v.toFixed(2), rgb = c => [1, 3, 5].map(i => n2(parseInt(c.length === 4 ? c[(i + 1) / 2] + c[(i + 1) / 2] : c.slice(i, i + 2), 16) / 255)).join(' ');

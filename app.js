@@ -1,10 +1,10 @@
-import { Router, dist, nyEpoch, CROSS } from './router.js?v=11';
-import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=11';
-import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=11';
-import { paint } from './mosaic.js?v=11';
-import { mapStyle } from './mapstyle.js?v=11';
-import { only, publicCopy, tripText, tripImage } from './share.js?v=11';
-import { tripPDF } from './pdf.js?v=11';
+import { Router, dist, nyEpoch, CROSS } from './router.js?v=12';
+import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=12';
+import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=12';
+import { paint } from './mosaic.js?v=12';
+import { mapStyle } from './mapstyle.js?v=12';
+import { only, publicCopy, tripText, tripImage } from './share.js?v=12';
+import { tripPDF } from './pdf.js?v=12';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -337,6 +337,10 @@ async function readList() {
   $('#nf-list').value = miss.join('\n'); $('#nf-chips').innerHTML = listChips(); $('#nf-miss').innerHTML = `<div class="msg">${n ? `Encontré ${plural(n, 'sitio', 'sitios')}. Son los primeros que uso para las comidas.` : 'No reconocí ninguno nuevo.'}${miss.length ? ` No reconocí ${plural(miss.length, 'nombre', 'nombres')}. Quedaron arriba para que los revises.` : ''}</div>`;
 }
 const sid = s => s.p || s.n;
+// dónde está ya un sitio dentro del viaje
+const pid = p => PL.by[p.id] ? p.id : PL.by[p.p] ? p.p : p.n;
+const inTrip = p => trip() ? trip().days.flatMap((d, i) => { const j = d.stops.findIndex(s => !s.role && sid(s) === pid(p)); return j < 0 ? [] : [{ i, j, s: d.stops[j] }]; }) : [];
+const dayOf = i => dayName(addDays(trip().start, i)), onDays = L => L.map(x => dayOf(x.i) + (x.s?.fix != null ? ` (${fmt(x.s.fix)})` : '')).join(', ');
 // minutos que de verdad quedan libres el día que aterrizan y el día del vuelo de regreso
 const capOf = (y, n) => { const c = []; if (y.at != null && y.al) c[0] = Math.max(0, 1230 - 60 - (y.at + (y.intl ? 75 : 35) + 75)); if (y.dt >= 240 && y.dl) c[n - 1] = Math.min(c[n - 1] ?? 999, Math.max(0, y.dt - (y.intl ? 180 : 120) - 90 - 540 - 40)); return c; };
 async function createTrip() {
@@ -397,7 +401,7 @@ function searchInto(el, q, act, note) {
 function drawHits(el) {
   const q0 = el._q, q1 = spell(q0), q = q1 !== norm(q0).trim().replace(/\s+/g, ' ') ? q1 : q0, act = el._act, from = HOT.has(act) ? null : trip()?.base, num = /^\d/.test(q.trim());
   const base = [...(HOT.has(act) ? [] : local(q)), ...idxFind(q, act)], L = uniq(num ? [...el._ad, ...base] : [...base, ...el._ad]).slice(0, 12), ext = el._ext && el._ext !== 'wait' && el._ext !== 'err' ? uniq([...L, ...el._ext]).slice(L.length) : [];
-  const row = p => { const i = hits.push(p) - 1, m = from ? `${(dist(from.ll, p.ll) / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} km del hotel, ` : ''; if (act !== 'place' || !trip() || p.t === 'h' || p.t === 'a') return placeRow(p, m + h(p.a), `data-a="${act}" data-h="${i}"`); const id = PL.by[p.id] ? p.id : p.n, has = trip().days.findIndex(d => d.stops.some(s => sid(s) === id)), f = has >= 0 ? null : addTo != null ? { i: addTo } : PL.fitDays(trip(), p, sched)[0]; return placeRow(p, m + h(p.a), `data-a="place" data-h="${i}"`, has >= 0 ? `<span class="ab"><small class="okk">Ya está el ${dayName(addDays(trip().start, has))}</small></span>` : f ? `<span class="ab"><button class="b s" data-a="quick" data-h="${i}" data-i="${f.i}">Agregar<small>${dayName(addDays(trip().start, f.i))}</small></button></span>` : '', f?.m > 7000 ? 'Queda lejos de lo que ya tienen' : f?.s ? `Mejor el ${dayName(addDays(trip().start, f.i))}, a ${f.m > 2200 ? `${km(f.m)} km` : `${dur(f.m / 75)} a pie`} de ${h(f.s.n)}` : ''); };
+  const row = p => { const i = hits.push(p) - 1, m = from ? `${(dist(from.ll, p.ll) / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',')} km del hotel, ` : ''; if (act !== 'place' || !trip() || p.t === 'h' || p.t === 'a') return placeRow(p, m + h(p.a), `data-a="${act}" data-h="${i}"`); const has = inTrip(p), f = has.length ? null : addTo != null ? { i: addTo } : PL.fitDays(trip(), p, sched)[0]; return placeRow(p, m + h(p.a), `data-a="place" data-h="${i}"`, has.length ? `<span class="ab"><button class="b s x" data-a="unput" data-h="${i}">Quitar</button><button class="b s" data-a="again" data-h="${i}">Repetir</button></span>` : f ? `<span class="ab"><button class="b s" data-a="quick" data-h="${i}" data-i="${f.i}">Agregar<small>${dayName(addDays(trip().start, f.i))}</small></button></span>` : '', has.length ? `<span class="okk">Ya lo tienes el ${onDays(has)}</span>` : f?.m > 7000 ? 'Queda lejos de lo que ya tienen' : f?.s ? `Mejor el ${dayName(addDays(trip().start, f.i))}, a ${f.m > 2200 ? `${km(f.m)} km` : `${dur(f.m / 75)} a pie`} de ${h(f.s.n)}` : ''); };
   el.innerHTML = (q !== q0 && L.length ? `<p class="muted" style="padding:6px 0 0">Resultados de ${h(q)}</p>` : '') + L.map(row).join('') + (ext.length ? `<h3 class="sec" style="font-size:16px">En internet</h3>${ext.map(row).join('')}` : '')
     + (el._ext === 'wait' ? '<p class="muted" style="padding:10px 0">Buscando en internet…</p>' : el._ext === 'err' ? '<div class="msg bad">El buscador en internet no respondió. Prueba con la dirección o ábrelo en Google Maps.</div>' : el._ext && !ext.length ? '<p class="muted" style="padding:10px 0">Internet no trajo nada distinto.</p>' : '')
     + (!L.length && !el._ext ? `<p style="padding:10px 0">${IDX ? 'No lo tengo guardado. Prueba con la dirección o búscalo en internet.' : 'Cargando lugares…'}</p>` : '')
@@ -489,9 +493,9 @@ function stopSheet(i, j) {
 const ref = p => PL.by[p.id] ? { id: uid(), p: p.id } : { id: uid(), n: p.n, a: p.a, ll: p.ll, t: p.t || 'v', m: p.t === 'c' ? 50 : p.t === 'h' ? 0 : 45 };
 let cand = null;
 function placeSheet(p, savedId) {
-  cand = p; const t = trip(), has = t ? t.days.findIndex(d => d.stops.some(s => s.p ? s.p === p.id : s.n === p.n)) : -1, F = t && p.t !== 'h' && p.t !== 'a' ? PL.fitDays(t, p, sched) : [], f = F[0], alt = F.slice(1, 3).filter(x => x.c < f.c + 25), sel = addTo ?? (f?.i ?? openDay ?? 0), wh = x => `${x.m > 2200 ? `${km(x.m)} km` : `${dur(x.m / 75)} a pie`} de ${h(x.s.n)}`;
+  cand = p; const t = trip(), has = inTrip(p), F = t && p.t !== 'h' && p.t !== 'a' ? PL.fitDays(t, p, sched) : [], f = F[0], alt = F.slice(1, 3).filter(x => x.c < f.c + 25), sel = addTo ?? (F.find(x => !has.some(y => y.i === x.i))?.i ?? f?.i ?? openDay ?? 0), wh = x => `${x.m > 2200 ? `${km(x.m)} km` : `${dur(x.m / 75)} a pie`} de ${h(x.s.n)}`;
   show(h(p.n), `<p class="muted" style="margin-bottom:8px">${h(p.a)}</p>${info(p)}
-  ${t ? `${has >= 0 ? `<div class="msg">Ya está en tu itinerario, el ${dayName(addDays(t.start, has))}.</div>` : f ? `<div class="msg"><b>Te queda mejor el ${dayName(addDays(t.start, f.i))}</b><span>Está a ${wh(f)}</span>${alt.length ? `<div style="margin-top:8px">También sirve:</div><div class="btns" style="margin-top:6px">${alt.map(x => `<button class="b s dy" data-a="pick-day" data-i="${x.i}">${dayName(addDays(t.start, x.i))}<small>a ${wh(x)}</small></button>`).join('')}</div>` : ''}</div>` : ''}<div class="two"><label class="f">Día<select id="pd">${dayOpts(sel)}</select></label><label class="f">Hora<input id="pt" type="time"></label></div><p class="muted" style="margin-top:6px">Pon la hora solo si ya tienen reserva o boletas.</p><div class="btns" style="margin-top:12px"><button class="b p" data-a="put"${savedId ? ` data-id="${savedId}"` : ''}>Agregar al día</button>${savedId ? `<button class="b x" data-a="sv-del" data-id="${savedId}">Quitar de imperdibles</button>` : '<button class="b" data-a="save">Guardar en imperdibles</button>'}<button class="b" data-a="around">Plan por esta zona</button><button class="b" data-a="mt-go">Cómo llegar</button>${savedId ? '' : '<button class="b" data-a="as-base">Es mi hotel</button>'}</div>` : ''}${links(p)}`, tile(p.t)); wiki(p);
+  ${t ? `${has.length ? `<div class="msg"><b>Ya lo tienes el ${onDays(has)}</b><div class="btns" style="margin-top:8px"><button class="b s" data-a="see-day" data-i="${has[0].i}">Ver ese día</button><button class="b s x" data-a="unput">Quitarlo</button></div></div>` : f ? `<div class="msg"><b>Te queda mejor el ${dayName(addDays(t.start, f.i))}</b><span>Está a ${wh(f)}</span>${alt.length ? `<div style="margin-top:8px">También sirve:</div><div class="btns" style="margin-top:6px">${alt.map(x => `<button class="b s dy" data-a="pick-day" data-i="${x.i}">${dayName(addDays(t.start, x.i))}<small>a ${wh(x)}</small></button>`).join('')}</div>` : ''}</div>` : ''}<div class="two"><label class="f">Día<select id="pd">${dayOpts(sel)}</select></label><label class="f">Hora<input id="pt" type="time"></label></div><p class="muted" style="margin-top:6px">Pon la hora solo si ya tienen reserva o boletas.</p><div class="btns" style="margin-top:12px"><button class="b p" data-a="put"${savedId ? ` data-id="${savedId}"` : ''}>Agregar al día</button>${savedId ? `<button class="b x" data-a="sv-del" data-id="${savedId}">Quitar de imperdibles</button>` : '<button class="b" data-a="save">Guardar en imperdibles</button>'}<button class="b" data-a="around">Plan por esta zona</button><button class="b" data-a="mt-go">Cómo llegar</button>${savedId ? '' : '<button class="b" data-a="as-base">Es mi hotel</button>'}</div>` : ''}${links(p)}`, tile(p.t)); wiki(p);
 }
 function baseSheet() {
   show('¿De dónde sales cada día?', `<p>Al cambiar el hotel se recalculan todas las rutas de metro del viaje.</p><label class="f">Hotel, Airbnb o dirección<input class="q" id="bs-q" type="search" autocomplete="off" placeholder="Nombre del hotel o dirección"></label><label class="ck" style="margin-top:8px"><input type="checkbox" id="bs-o" checked>Reordenar también las paradas según el nuevo hotel</label><div id="bs-res" class="res"></div>${trip().base ? `<p class="muted" style="margin-top:14px">Ahora: ${h(trip().base.n)}, ${h(trip().base.a)}</p>` : ''}`); $('#bs-q').focus();
@@ -576,6 +580,19 @@ function planSheet(p) {
   const free = t.days.findIndex(d => !real(d).length);
   show(h(p.n), `<p>${h(p.d)}</p><div style="margin-top:10px">${p.L.map(x => `<div class="row">${thumb(x)}<span class="g"><b>${h(x.n)}</b>${brief(x) ? `<small class="br">${h(brief(x))}</small>` : ''}<small>${h(x.a)}</small></span></div>`).join('')}</div><label class="f">¿Qué día?<select id="pl-d">${dayOpts(addTo ?? (free >= 0 ? free : openDay ?? 0))}</select></label><div class="btns" style="margin-top:14px"><button class="b p" data-a="pl-add" data-id="${id}">Sumar a ese día</button><button class="b" data-a="pl-rep" data-id="${id}">Reemplazar ese día</button></div>`);
 }
+// antes de repetir un sitio: dice en qué día está y deja repetirlo, moverlo o quitarlo
+function dupSheet(p, i, fx = null, savedId) {
+  const L = inTrip(p), t = trip(); cand = p; i ??= PL.fitDays(t, p, sched).find(x => !L.some(y => y.i === x.i))?.i ?? openDay ?? 0; dupSheet.o = { fx, savedId };
+  show(h(p.n), `<p style="font-size:17px"><strong>Ya lo tienes el ${onDays(L)}.</strong> <span>¿Quieres repetirlo?</span></p><label class="f">¿En qué día?<select id="dp-d">${t.days.map((d, k) => `<option value="${k}"${k === i ? ' selected' : ''}>${dayOf(k)}${L.some(x => x.i === k) ? ', ya está ahí' : d.title ? ', ' + h(d.title) : ''}</option>`).join('')}</select></label>
+  <div style="display:grid;gap:8px;margin-top:16px"><button class="b p w" data-a="dup-yes">Sí, repetirlo ese día</button><button class="b w" data-a="dup-move">No, mejor moverlo a ese día</button>${L.map(x => `<button class="b w x" data-a="unput" data-i="${x.i}">Quitarlo del ${dayOf(x.i)}</button>`).join('')}<button class="b w x2" data-a="close">Dejarlo como está</button></div>`, tile(p.t));
+}
+// lo mismo cuando se agrega un plan entero
+let dupGo = null;
+function askDup(L, i, title, go) {
+  const D = L.map(x => [x, inTrip(x).filter(y => y.i !== i)]).filter(x => x[1].length); if (!D.length) return go(L);
+  const rest = L.filter(x => !D.some(y => y[0] === x)); dupGo = all => go(all ? L : rest);
+  show('Algunos ya los tienes', `<p>${h(title)}</p>${D.map(([x, y]) => `<div class="row">${thumb(x)}<span class="g"><b>${h(x.n)}</b><small class="okk">Ya lo tienes el ${onDays(y)}</small></span></div>`).join('')}<p style="margin-top:14px">¿Quieres repetirlos?</p><div style="display:grid;gap:8px;margin-top:12px">${rest.length ? `<button class="b p w" data-a="dup-new">No, agregar solo ${plural(rest.length, 'nuevo', 'nuevos')}</button>` : ''}<button class="b w" data-a="dup-all">Sí, agregarlos todos</button><button class="b w x2" data-a="close">No agregar nada</button></div>`);
+}
 let adhoc = null;
 async function around(c) {
   if (!IDX) { toast('Buscando qué hay alrededor…'); await loadIdx(); }
@@ -631,9 +648,16 @@ const A = {
   'sh-img': imgSheet, 'sh-copy': () => clip(shr.url, 'Enlace copiado'), 'sh-text': () => clip(tripText(shr.t, shOpts()), 'Itinerario copiado como texto'), 'sh-back': () => shareSheet(shr.one ? shr.day : undefined), 'sh-file': () => navigator.share({ files: [shr.file] }).catch(() => {}),
   'pick-gift'(d) { const p = hits[+d.h]; gift.base = { n: p.n, a: p.a, ll: p.ll }; $('#gf-b').value = p.n; $('#gf-r').innerHTML = `<div class="msg">Sales desde ${h(p.n)}, ${h(p.a)}</div>`; },
   'gift-new'() { if (gift.pub && !gift.base && $('#gf-b')?.value.trim()) return toast('Elige tu hotel en la lista de resultados.'); giftSave(false); }, 'gift-rep': () => giftSave(true),
-  'gift-add'(d) { const i = +$('#gf-d').value, x = gift.t.days[0], keep = !gift.pub; close(); openDay = i; tab = 'viaje'; change(d.r ? 'Día reemplazado' : 'Plan sumado a tu día', () => { const t = trip(), D = t.days[i], has = new Set(D.stops.map(s => s.p || s.n)); if (d.r) { const out = D.stops; D.stops = real(x); toSaved(t, out); D.title = x.title; if (keep) { D.at = x.at; D.note = x.note; } } else { real(x).filter(s => !has.has(s.p || s.n)).forEach(s => place(i, s)); D.title ||= x.title; const o = PL.optimize(t, i); if (o) D.stops = o; } }); toTop(); },
+  'gift-add'(d) { const i = +$('#gf-d').value, x = gift.t.days[0], keep = !gift.pub; askDup(real(x).map(s => PL.full(s)), i, x.title || 'Plan para un día', L => A._gift(d, i, { ...x, stops: L.map(p => real(x).find(s => s.id === p.id)) }, keep)); },
+  _gift(d, i, x, keep) { close(); openDay = i; tab = 'viaje'; change(d.r ? 'Día reemplazado' : 'Plan sumado a tu día', () => { const t = trip(), D = t.days[i], has = new Set(D.stops.map(s => s.p || s.n)); if (d.r) { const out = D.stops; D.stops = real(x); toSaved(t, out); D.title = x.title; if (keep) { D.at = x.at; D.note = x.note; } } else { real(x).filter(s => !has.has(s.p || s.n)).forEach(s => place(i, s)); D.title ||= x.title; const o = PL.optimize(t, i); if (o) D.stops = o; } }); toTop(); },
+  'see-day'(d) { close(); openDay = +d.i; tab = 'viaje'; addTo = null; render(); toTop(); },
+  again: d => dupSheet(hits[+d.h]),
+  unput(d) { const p = d.h != null ? hits[+d.h] : cand, L = inTrip(p), one = d.i != null ? L.find(x => x.i === +d.i) : L.length === 1 ? L[0] : null; if (!one) return L.length ? dupSheet(p) : null; close(); change(`Quitaste ${p.n} del ${dayOf(one.i)}`, () => trip().days[one.i].stops.splice(one.j, 1)); },
+  'dup-yes'() { const i = +$('#dp-d').value, { fx, savedId } = dupSheet.o; close(); A._put(cand, i, fx, savedId); },
+  'dup-move'() { const i = +$('#dp-d').value, { fx, savedId } = dupSheet.o, L = inTrip(cand), n = cand.n; if (L.length === 1 && L[0].i === i && fx == null) return toast('Ya está en ese día.'); close(); change(`${n} pasó al ${dayOf(i)}`, () => { const t = trip(), old = L[0].s; for (const x of L.slice().reverse()) t.days[x.i].stops.splice(x.j, 1); const s = { ...old }; delete s.eat; if (fx != null) s.fix = fx; else if (L[0].i !== i) delete s.fix; if (savedId) t.saved = t.saved.filter(x => x.id !== savedId); place(i, s); }); },
+  'dup-new'() { const g = dupGo; close(); g(false); }, 'dup-all'() { const g = dupGo; close(); g(true); },
   'pick-day'(d) { $('#pd').value = d.i; $('#pd').focus({ preventScroll: true }); $$('.dy').forEach(b => b.classList.toggle('p', b.dataset.i === d.i)); },
-  quick(d) { const p = hits[+d.h], i = +d.i; change(`${p.n} quedó el ${dayName(addDays(trip().start, i))}`, () => { const t = trip(), s = ref(p), k = (t.saved || []).findIndex(x => sid(x) === sid(s)); place(i, k >= 0 ? t.saved.splice(k, 1)[0] : s); }); },
+  quick(d) { const p = hits[+d.h], i = +d.i; if (inTrip(p).length) return dupSheet(p, i); change(`${p.n} quedó el ${dayName(addDays(trip().start, i))}`, () => { const t = trip(), s = ref(p), k = (t.saved || []).findIndex(x => sid(x) === sid(s)); place(i, k >= 0 ? t.saved.splice(k, 1)[0] : s); }); },
   legal: () => legalSheet(), credits: () => creditsSheet(), 'sh-pdf': () => pdfSheet(),
   dates: () => datesSheet(), lang: () => langSheet(),
   async 'set-lang'(d) { if ($('#nf')) readDraft($('#nf')); try { await setLang(d.l, true); } catch { return toast('No pude cargar ese idioma. Revisa tu conexión.'); } close(); cache.clear(); render.top = null; relabel(); render(); },
@@ -647,8 +671,9 @@ const A = {
   up(d) { close(); change('Orden cambiado', () => { const s = stopsOf(d.i), j = +d.j; [s[j - 1], s[j]] = [s[j], s[j - 1]]; }); },
   down(d) { close(); change('Orden cambiado', () => { const s = stopsOf(d.i), j = +d.j; [s[j + 1], s[j]] = [s[j], s[j + 1]]; }); },
   place: d => placeSheet(hits[+d.h]), saved: d => { const s = trip().saved.find(x => x.id === d.id); if (s) placeSheet({ ...PL.full(s), id: s.p || s.id }, s.id); },
-  put(d) { const i = +$('#pd').value, v = $('#pt').value, fx = v ? toMin(v) : null; close(); exq = ''; openDay = i; tab = 'viaje'; addTo = null; change(`${cand.n} quedó el ${dayName(addDays(trip().start, i))}${fx != null ? ` a las ${fmt(fx)}` : ''}`, () => { const t = trip(); const k = d.id ? t.saved.findIndex(x => x.id === d.id) : -1, s = k >= 0 ? t.saved.splice(k, 1)[0] : ref(cand); if (fx != null) s.fix = fx; place(i, s); }); },
-  save() { close(); change('Guardado en imperdibles', () => (trip().saved ||= []).push(ref(cand))); },
+  put(d) { const i = +$('#pd').value, v = $('#pt').value, fx = v ? toMin(v) : null; if (inTrip(cand).length) return dupSheet(cand, i, fx, d.id); close(); A._put(cand, i, fx, d.id); },
+  _put(p, i, fx, savedId) { exq = ''; openDay = i; tab = 'viaje'; addTo = null; change(`${p.n} quedó el ${dayOf(i)}${fx != null ? ` a las ${fmt(fx)}` : ''}`, () => { const t = trip(), k = savedId ? t.saved.findIndex(x => x.id === savedId) : -1, s = k >= 0 ? t.saved.splice(k, 1)[0] : ref(p); if (fx != null) s.fix = fx; place(i, s); }); toTop(); },
+  save() { if ((trip().saved || []).some(s => sid(s) === pid(cand))) return toast('Ya está en tus imperdibles.'); close(); change('Guardado en imperdibles', () => (trip().saved ||= []).push(ref(cand))); },
   'sv-del'(d) { close(); change('Quitado de imperdibles', () => { trip().saved = trip().saved.filter(x => x.id !== d.id); }); },
   'sv-add'(d) { change('Agregado al día', () => { const t = trip(), k = t.saved.findIndex(x => x.id === d.id), s = t.saved.splice(k, 1)[0], f = PL.fit(t, s), D = t.days[+d.i].stops, at = D.findIndex(x => (x.p || x.n) === (f.s.p || f.s.id || f.s.n)); D.splice(at < 0 ? D.length : at + 1, 0, s); }); },
   'sv-pick': d => A.saved(d), 'as-base'() { setBaseTo(cand, true); },
@@ -656,7 +681,8 @@ const A = {
   plan: d => planSheet(planOf(d.id)), around: () => around(cand), more(d, e) { goMore(e.target.closest('.res')); },
   'plan-map'(d) { const p = CAT.plans.find(x => x.id === d.id); gPick.clearLayers(); gLegs.clearLayers(); gMk.clearLayers(); p.p.forEach((k, i) => { const x = PL.by[k]; L.marker(x.ll, { icon: icon(x.t, i + 1) }).bindPopup(`<b>${h(x.n)}</b>${h(x.a)}`).addTo(gPick); }); map.fitBounds(L.latLngBounds(p.p.map(k => PL.by[k].ll)).pad(.15)); },
   'pl-add'(d) { A._plan(d.id, false); }, 'pl-rep'(d) { A._plan(d.id, true); },
-  _plan(id, rep) { const p = planOf(id), i = +$('#pl-d').value; close(); openDay = i; tab = 'viaje'; addTo = null; gPick.clearLayers(); change(rep ? 'Día reemplazado. Lo que había pasó a imperdibles' : 'Plan agregado', () => { const t = trip(), D = t.days[i]; if (rep) { const out = D.stops.filter(s => s.fix == null && PL.full(s).t !== 'a'); D.stops = D.stops.filter(s => !out.includes(s)); toSaved(t, out); D.title = p.n; } if (!D.title) D.title = p.n; const has = new Set(D.stops.map(s => s.p || s.n)); p.L.filter(x => !has.has(PL.by[x.id] ? x.id : x.n)).forEach(x => place(i, ref(x))); const o = PL.optimize(t, i); if (o) D.stops = o; }); },
+  _plan(id, rep) { const p = planOf(id), i = +$('#pl-d').value; askDup(p.L, i, p.n, L => A._plan2(p, L, i, rep)); },
+  _plan2(p, L, i, rep) { close(); openDay = i; tab = 'viaje'; addTo = null; gPick.clearLayers(); change(rep ? 'Día reemplazado. Lo que había pasó a imperdibles' : 'Plan agregado', () => { const t = trip(), D = t.days[i]; if (rep) { const out = D.stops.filter(s => s.fix == null && PL.full(s).t !== 'a'); D.stops = D.stops.filter(s => !out.includes(s)); toSaved(t, out); D.title = p.n; } if (!D.title) D.title = p.n; const has = new Set(D.stops.map(s => s.p || s.n)); L.filter(x => !has.has(PL.by[x.id] ? x.id : x.n)).forEach(x => place(i, ref(x))); const o = PL.optimize(t, i); if (o) D.stops = o; }); },
   'add-day'() { openDay = trip().days.length; change('Día agregado', () => trip().days.push({ title: '', at: 540, stops: [] })); },
   'rm-day'(d) { close(); openDay = null; change('Día eliminado. Sus lugares pasaron a imperdibles', () => { const t = trip(), [x] = t.days.splice(+d.i, 1); toSaved(t, x.stops); }); },
   rest(d) { const t = trip(); if (!t.base) return toast('Primero pon tu hotel.'); close(); change('Descanso agregado', () => place(+d.i, { id: uid(), n: 'Descanso en el hotel', a: t.base.a, ll: t.base.ll, t: 'h', m: 90 })); },
