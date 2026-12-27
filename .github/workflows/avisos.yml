@@ -1,0 +1,31 @@
+# Una vez al día trae los avisos del metro de la MTA y los guarda en data/alerts.json.
+# Para apagarla: pestaña Actions, Avisos del metro, menú de tres puntos, Disable workflow.
+name: Avisos del metro
+on:
+  schedule:
+    - cron: '37 9 * * *' # 4:37 a. m. en Nueva York en invierno
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/avisos.yml', '.github/avisos.mjs']
+permissions:
+  contents: write
+  pages: write
+concurrency: avisos
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: node .github/avisos.mjs
+      - name: Guardar si cambió
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git diff --quiet -- data/alerts.json && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Avisos del metro al día' -- data/alerts.json
+          git pull --rebase --quiet
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent || echo 'La publicación sale con el push'
