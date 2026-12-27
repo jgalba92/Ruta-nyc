@@ -42,7 +42,7 @@ Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave
 
 - **Metro:** horarios y avisos obtenidos de la MTA y guardados en este sitio, porque sus condiciones no permiten que una app los lea directo de sus servidores. Este proyecto no está afiliado ni autorizado por la MTA y no usa sus logos, su mapa ni los círculos de las líneas. Los datos pueden no estar al día.
 - **Mapa y lugares:** © colaboradores de OpenStreetMap. `data/osm.json` se deriva de OpenStreetMap y se entrega bajo la licencia ODbL. Teselas de OpenFreeMap.
-- **Fotos:** Wikimedia Commons, enlazadas desde allá. Autor y licencia aparecen debajo de cada foto y en Guía, Autores de las fotos.
+- **Fotos:** Wikimedia Commons. En `img/` hay copias reducidas; cada una conserva la licencia de su original. Autor y licencia aparecen debajo de cada foto y en Guía, Autores de las fotos.
 - **Sanidad:** letra de la última inspección según los datos abiertos del Departamento de Salud de Nueva York (`data/grades.json`, con su fecha).
 - **Precios:** por adulto, revisados en diciembre de 2026. Los de restaurantes son un rango estimado.
 - **Puntajes y reseñas:** los muestra Google en su propio recuadro. No se guardan ni se copian.

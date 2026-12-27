@@ -1,10 +1,10 @@
-import { Router, dist, nyEpoch, CROSS } from './router.js?v=9';
-import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=9';
-import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=9';
-import { paint } from './mosaic.js?v=9';
-import { mapStyle } from './mapstyle.js?v=9';
-import { only, publicCopy, tripText, tripImage } from './share.js?v=9';
-import { tripPDF } from './pdf.js?v=9';
+import { Router, dist, nyEpoch, CROSS } from './router.js?v=10';
+import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG } from './plan.js?v=10';
+import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=10';
+import { paint } from './mosaic.js?v=10';
+import { mapStyle } from './mapstyle.js?v=10';
+import { only, publicCopy, tripText, tripImage } from './share.js?v=10';
+import { tripPDF } from './pdf.js?v=10';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,11 +51,12 @@ for (const p of CAT.P) if (own(GRD.cat, p.id)) p.gr = GRD.cat[p.id];
 const R = new Router(NET, CAT.close), PL = new Planner(CAT, R);
 const trip = () => store.trips[store.cur];
 /* fotos con licencia libre de Wikimedia Commons */
-const IMG = (k, big) => { const f = CAT.F[k], w = big ? (f[3] ? 500 : 960) : 250; return `https://thumb.wikimedia.org/wikipedia/commons/thumb/${f[0]}/${w}px-${f[0].slice(5)}`; };
+// en las listas va una copia pequeña guardada aquí; la grande la da Wikimedia al abrir el lugar
+const IMG = (k, big) => { if (!big) return `img/${k}.webp`; const f = CAT.F[k]; return `https://thumb.wikimedia.org/wikipedia/commons/thumb/${f[0]}/${f[3] ? 500 : 960}px-${f[0].slice(5)}`; };
 const LICU = n => n === 'CC0' ? 'https://creativecommons.org/publicdomain/zero/1.0/' : /^CC BY/.test(n) ? `https://creativecommons.org/licenses/${n.slice(3, -4).toLowerCase()}/${n.slice(-3)}/` : '';
 const licA = n => LICU(n) ? `<a href="${LICU(n)}" target="_blank" rel="noopener">${h(n)}</a>` : h(n);
 const thumb = p => own(CAT.F, p.f) ? `<img class="th" src="${IMG(p.f)}" alt="" loading="lazy" width="58" height="58" data-t="${h(p.t)}">` : tile(p.t, 'lgt');
-document.addEventListener('error', e => { const x = e.target; if (x.classList?.contains('th')) x.outerHTML = tile(x.dataset.t, 'lgt'); else if (x.classList?.contains('ph')) x.closest('figure')?.remove(); }, true);
+document.addEventListener('error', e => { const x = e.target; if (x.classList?.contains('th')) x.outerHTML = tile(x.dataset.t, 'lgt'); else if (x.classList?.contains('ph')) x.dataset.k ? (x.src = IMG(x.dataset.k), delete x.dataset.k) : x.closest('figure')?.remove(); }, true);
 const ampm = f => fmt(f * 60), hoursTxt = p => { if (!p.h) return ''; const v = p.h['*'] || Object.values(p.h)[0]; return v[0] === 0 && v[1] === 24 ? 'abierto 24 horas' : range(ampm(v[0]), ampm(v[1])); };
 const CUI = { 'coffee shop': 'café', burger: 'hamburguesas', pizza: 'pizza', chinese: 'comida china', italian: 'comida italiana', mexican: 'comida mexicana', japanese: 'comida japonesa', korean: 'comida coreana', indian: 'comida india', american: 'comida americana', sandwich: 'sándwiches', chicken: 'pollo', ramen: 'ramen', bagel: 'bagels', thai: 'comida tailandesa', french: 'comida francesa', steak: 'carnes', seafood: 'mariscos', sushi: 'sushi', diner: 'diner', deli: 'deli', bakery: 'panadería', cafe: 'café', bar: 'bar', pub: 'pub', museum: 'museo', gallery: 'galería', park: 'parque', garden: 'jardín', theatre: 'teatro', cinema: 'cine', library: 'biblioteca', viewpoint: 'mirador', colombian: 'comida colombiana', peruvian: 'comida peruana', spanish: 'comida española', greek: 'comida griega', turkish: 'comida turca', dessert: 'postres', 'ice cream': 'heladería', donut: 'donas' };
 const kindTxt = p => { const k = (p.k || '').split(' '), x = own(CUI, p.k) ? CUI[p.k] : k.map(w => own(CUI, w) ? CUI[w] : '').filter(Boolean)[0]; return x ? x[0].toUpperCase() + x.slice(1) : ''; };
@@ -460,7 +461,7 @@ sheet.addEventListener('close', () => { if (gift) { gift = null; history.replace
 const dayOpts = sel => trip().days.map((d, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${dayName(addDays(trip().start, i))}${d.title ? ', ' + h(d.title) : ''}</option>`).join('');
 function info(p) {
   const F = own(CAT.F, p.f) && CAT.F[p.f];
-  return `${F ? `<figure class="fg"><img class="ph" src="${IMG(p.f, 1)}" alt="${h(p.o || p.n)}"><figcaption>${p.r ? '' : 'Foto de referencia del plato. '}Foto: <a href="https://commons.wikimedia.org/wiki/File:${F[0].slice(5)}" target="_blank" rel="noopener">${h(F[1])}</a>, ${licA(F[2])}</figcaption></figure>` : ''}${p.o ? `<p style="margin-bottom:6px"><strong>Lo que se pide:</strong> ${h(p.o)}</p>` : ''}${p.d ? `<p>${h(p.d)}</p>` : ''}${sheetFacts(p)}${p.v ? `<div class="msg">${h(p.v[2])}</div>` : ''}<div id="wiki"></div>`;
+  return `${F ? `<figure class="fg"><img class="ph" src="${IMG(p.f, 1)}" data-k="${h(p.f)}" style="background-image:url(${IMG(p.f)})" alt="${h(p.o || p.n)}"><figcaption>${p.r ? '' : 'Foto de referencia del plato. '}Foto: <a href="https://commons.wikimedia.org/wiki/File:${F[0].slice(5)}" target="_blank" rel="noopener">${h(F[1])}</a>, ${licA(F[2])}</figcaption></figure>` : ''}${p.o ? `<p style="margin-bottom:6px"><strong>Lo que se pide:</strong> ${h(p.o)}</p>` : ''}${p.d ? `<p>${h(p.d)}</p>` : ''}${sheetFacts(p)}${p.v ? `<div class="msg">${h(p.v[2])}</div>` : ''}<div id="wiki"></div>`;
 }
 const EMB = window.RUTA?.mapsEmbedKey, gmCard = p => { const q = encodeURIComponent(`${p.n}, ${p.a}, New York`); return EMB ? `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(EMB)}&q=${q}&zoom=16&language=${lang}` : `https://maps.google.com/maps?q=${q}&z=16&hl=${lang}&output=embed`; };
 const links = p => `<div class="btns" style="margin-top:14px"><a class="b s" target="_blank" rel="noopener" href="${gmPlace(p)}">${p.t === 'c' ? 'Fotos y reseñas en Google' : 'Abrir en Google Maps'}</a><a class="b s" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(p.n + ' New York site:reddit.com')}">Qué dicen en Reddit</a></div>${p.t === 'c' ? '<h3 class="sec">Puntaje en Google</h3>' : ''}<div class="gw"><iframe loading="lazy" title="Google Maps de ${h(p.n)}" src="${gmCard(p)}"></iframe></div>`;
@@ -513,7 +514,7 @@ const legalSheet = () => show('Aviso legal y privacidad', `<h3 class="sec">Qué 
   <h3 class="sec">Horarios y precios</h3><p>Son una guía y pueden cambiar. Los horarios del metro se obtuvieron de la MTA, vigentes del ${NET.from_.slice(6)}/${NET.from_.slice(4, 6)}/${NET.from_.slice(0, 4)} al ${NET.to.slice(6)}/${NET.to.slice(4, 6)}/${NET.to.slice(0, 4)}, y están guardados en este sitio. No se garantiza que estén completos o al día.</p>
   <h3 class="sec">Licencias</h3><ul class="lic"><li>Lugares y mapa: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, licencia ODbL.</li><li>Fotos: Wikimedia Commons, cada una con su autor y licencia.</li><li>Puntajes y reseñas: los muestra Google dentro de su recuadro, la app no los copia.</li><li>Letras de sanidad: datos abiertos del Departamento de Salud de la ciudad de Nueva York, copia del ${dayName(GRD.at)} ${GRD.at.slice(0, 4)}. Pueden cambiar con cada inspección.</li><li>Precios: por adulto, revisados en diciembre de 2026. Los de restaurantes son un rango estimado.</li><li>Letras Jost y Figtree: licencia OFL.</li><li>Código de terceros: <a href="vendor/LICENSES.txt" target="_blank" rel="noopener">Leaflet, MapLibre y SortableJS</a>.</li></ul>
   <h3 class="sec">¿Algo por corregir?</h3><p>Si eres autor o dueño de algo que aparece aquí y quieres que lo cambie o lo quite, escribe en <a href="https://github.com/jgalba92/Ruta-nyc/issues" target="_blank" rel="noopener">GitHub</a>.</p>`);
-const creditsSheet = () => { const m = {}; for (const p of CAT.P) if (own(CAT.F, p.f)) (m[p.f] ||= []).push(p); show('Autores de las fotos', `<p class="muted">Todas vienen de Wikimedia Commons. La app las muestra reducidas y recortadas para que quepan. Donde dice referencia, la foto es del plato y no de ese restaurante.</p><ul class="lic" style="margin-top:12px">${Object.entries(m).map(([k, L]) => { const f = CAT.F[k]; return `<li><b>${h(L.slice(0, 3).map(p => p.n).join(', '))}</b>${L.some(p => !p.r) && L[0].t === 'c' ? ' (referencia)' : ''}<br><a href="https://commons.wikimedia.org/wiki/File:${f[0].slice(5)}" target="_blank" rel="noopener" data-raw>${h(f[1])}</a>, ${licA(f[2])}</li>`; }).join('')}</ul>`); };
+const creditsSheet = () => { const m = {}; for (const p of CAT.P) if (own(CAT.F, p.f)) (m[p.f] ||= []).push(p); show('Autores de las fotos', `<p class="muted">Todas vienen de Wikimedia Commons. La app usa copias reducidas y las recorta para que quepan. Cada una conserva su licencia. Donde dice referencia, la foto es del plato y no de ese restaurante.</p><ul class="lic" style="margin-top:12px">${Object.entries(m).map(([k, L]) => { const f = CAT.F[k]; return `<li><b>${h(L.slice(0, 3).map(p => p.n).join(', '))}</b>${L.some(p => !p.r) && L[0].t === 'c' ? ' (referencia)' : ''}<br><a href="https://commons.wikimedia.org/wiki/File:${f[0].slice(5)}" target="_blank" rel="noopener" data-raw>${h(f[1])}</a>, ${licA(f[2])}</li>`; }).join('')}</ul>`); };
 let shr = null;
 const base0 = `${location.origin}${location.pathname}`;
 function shareSheet(day) {
