@@ -1,5 +1,5 @@
 // Guarda la app en el teléfono para poder ver el itinerario sin señal en el metro.
-const V = 'ruta-nyc-2';
+const V = 'ruta-nyc-3';
 const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'router.js', 'plan.js', 'config.js', 'data/subway.json', 'data/places.json', 'data/osm.json', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/sortable.min.js', 'icon.svg', 'manifest.webmanifest'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(V).then(c => c.addAll(CORE))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));

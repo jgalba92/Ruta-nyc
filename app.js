@@ -486,7 +486,7 @@ async function fromHash() {
   history.replaceState(null, '', location.pathname);
   try { await takeTrip(await unpack(m[1], uid)); } catch { toast('Ese enlace está incompleto. Pide que te lo envíen otra vez.'); }
 }
-async function loadAlerts() { try { const j = await J('https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fsubway-alerts.json', 20000); R.setAlerts(parseAlerts(j)); alertsAt = Date.now(); cache.clear(); if (!sheet.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) render(); } catch { /* sin avisos: la app lo dice en Metro */ } }
+async function loadAlerts() { try { const j = await J('https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fsubway-alerts.json', 20000); R.setAlerts(parseAlerts(j)); alertsAt = Date.now(); cache.clear(); if (trip() && tab !== 'explora' && !sheet.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) render(); } catch { /* sin avisos: la app lo dice en Metro */ } }
 if (trip()) { const k = dates(trip()).indexOf(nyToday()); openDay = k >= 0 ? k : null; }
 render(); await fromHash(); loadAlerts(); setTimeout(loadIdx, 2500); setInterval(loadAlerts, 600000);
 addEventListener('hashchange', fromHash);
