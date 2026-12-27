@@ -1,6 +1,6 @@
 // Horario del día, orden de paradas y generador de itinerarios.
-import { dist, isNJ, GATES, CROSS } from './router.js?v=12';
-import { lang, weekday } from './i18n.js?v=12';
+import { dist, isNJ, GATES, CROSS } from './router.js?v=13';
+import { lang, weekday } from './i18n.js?v=13';
 
 // comidas: ventana de inicio [desde, hasta], hora ideal y desde cuándo tiene sentido sentarse
 export const MEAL = { desayuno: { a: 360, z: 660, ideal: 540, min: 0 }, almuerzo: { a: 660, z: 930, ideal: 765, min: 705 }, antojo: { a: 930, z: 1020, ideal: 960, min: 930 }, cena: { a: 1020, z: 1350, ideal: 1140, min: 1080 } };
@@ -320,12 +320,12 @@ const unS = (x, id) => { if (typeof x === 'string') return { id: id(), p: x }; c
 // kind: vacío es el viaje completo, 'x' una copia pública sin fechas ni datos personales, 'd' un solo día
 export async function pack(t, { pub = false, one = false } = {}) {
   const j = { n: t.name, s: pub ? 0 : t.start, b: t.base ? [t.base.n, t.base.a, ...t.base.ll] : 0, d: t.days.map(d => [d.title || 0, d.at ?? 540, (d.out === false ? 0 : 1) + (d.back === false ? 0 : 2), d.note || 0, real(d).map(packS), ...(d.meals != null ? [d.meals] : [])]), g: (t.saved || []).map(packS) };
-  if (!pub && !one) j.i = t.id; if (t.meals != null) j.c = t.meals; if (pub) j.x = 1; if (one) j.k = 1; if (t.stay && !pub) j.y = ['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map(k => t.stay[k] ?? null);
+  if (!pub && !one) j.i = t.id; if (t.meals != null) j.c = t.meals; if (t.notes && !pub && !one) j.o = t.notes; if (pub) j.x = 1; if (one) j.k = 1; if (t.stay && !pub) j.y = ['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map(k => t.stay[k] ?? null);
   return b64(await pipe(new TextEncoder().encode(JSON.stringify(j)), new CompressionStream('deflate-raw')));
 }
 export async function unpack(s, id) {
   if (typeof s !== 'string' || s.length > 60000) throw new Error('muy grande');
   const j = JSON.parse(new TextDecoder().decode(await pipe(un64(s), new DecompressionStream('deflate-raw'))));
   if (!(j.x || okDate(j.s)) || !Array.isArray(j.d)) throw new Error('formato');
-  return { pub: !!j.x, one: !!j.k, trip: { id: String(j.i || id()), name: String(j.n || 'Viaje'), start: j.x ? null : j.s, meals: j.c, stay: Array.isArray(j.y) ? Object.fromEntries(['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map((k, i) => [k, j.y[i]])) : null, base: j.b ? { n: j.b[0], a: j.b[1], ll: [+j.b[2], +j.b[3]] } : null, days: j.d.map(([title, at, f, note, st, meals]) => ({ title: title || '', at, out: !!(f & 1), back: !!(f & 2), note: note || '', meals, stops: st.map(x => unS(x, id)) })), saved: (j.g || []).map(x => unS(x, id)) } };
+  return { pub: !!j.x, one: !!j.k, trip: { id: String(j.i || id()), name: String(j.n || 'Viaje'), start: j.x ? null : j.s, meals: j.c, notes: typeof j.o === 'string' ? j.o : '', stay: Array.isArray(j.y) ? Object.fromEntries(['ci', 'co', 'at', 'al', 'dt', 'dl', 'intl'].map((k, i) => [k, j.y[i]])) : null, base: j.b ? { n: j.b[0], a: j.b[1], ll: [+j.b[2], +j.b[3]] } : null, days: j.d.map(([title, at, f, note, st, meals]) => ({ title: title || '', at, out: !!(f & 1), back: !!(f & 2), note: note || '', meals, stops: st.map(x => unS(x, id)) })), saved: (j.g || []).map(x => unS(x, id)) } };
 }

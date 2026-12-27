@@ -1,13 +1,13 @@
 // Compartir: copia sin datos personales, versión en texto y versión en imagen.
-import { addDays, fmt, dur } from './plan.js?v=12';
-import { tr, range } from './i18n.js?v=12';
-import { paint } from './mosaic.js?v=12';
+import { addDays, fmt, dur } from './plan.js?v=13';
+import { tr, range } from './i18n.js?v=13';
+import { paint } from './mosaic.js?v=13';
 
-export const only = (t, i) => { const y = t.stay, a = !i, z = i === t.days.length - 1; return { ...t, start: addDays(t.start, i), days: [t.days[i]], saved: [], stay: y && (a || z) ? { ...y, at: a ? y.at : null, ci: a ? y.ci : null, dt: z ? y.dt : null, co: z ? y.co : null } : null }; };
+export const only = (t, i) => { const y = t.stay, a = !i, z = i === t.days.length - 1; return { ...t, start: addDays(t.start, i), days: [t.days[i]], saved: [], notes: '', stay: y && (a || z) ? { ...y, at: a ? y.at : null, ci: a ? y.ci : null, dt: z ? y.dt : null, co: z ? y.co : null } : null }; };
 // quita hotel, notas y reservas; las fechas se omiten al empaquetar y al escribir
 export function publicCopy(t, PL) {
   const st = s => { const { note, fix, lead, ...r } = s; return r; };
-  return { ...t, base: null, stay: null, days: t.days.map(d => ({ title: d.title, at: d.at, out: d.out, back: d.back, note: '', stops: d.stops.filter(s => !s.role && PL.full(s).t !== 'h').map(st) })), saved: (t.saved || []).filter(s => PL.full(s).t !== 'h').map(st) };
+  return { ...t, base: null, stay: null, notes: '', days: t.days.map(d => ({ title: d.title, at: d.at, out: d.out, back: d.back, note: '', stops: d.stops.filter(s => !s.role && PL.full(s).t !== 'h').map(st) })), saved: (t.saved || []).filter(s => PL.full(s).t !== 'h').map(st) };
 }
 const legText = (leg, NET) => !leg || leg.far ? '' : leg.mode === 'walk' ? (leg.min > 4 ? tr(`A pie, ${dur(leg.min)}`) : '') : `metro ${leg.rides.map(r => r.r).join(' + ')}, ${range(NET.S[leg.rides[0].from][0], NET.S[leg.rides.at(-1).to][0])}, ${dur(leg.min)}`;
 
@@ -20,6 +20,7 @@ export function tripText(t, { PL, NET, dayName, pub }) {
     S.rows.forEach((r, j) => { const g = legText(r.leg, NET); if (g) L.push(`   ${g}`); L.push(`${fmt(r.beg)}  ${tr(r.p.n)}, ${r.p.a}${d.stops[j].note ? `\n   ${d.stops[j].note}` : ''}`); });
     if (S.back) { const g = legText(S.back, NET); L.push(`   ${tr('De vuelta en el hotel')}${g ? `: ${g}` : ''}`); }
   });
+  if (t.notes) L.push('', `*${tr('Notas del viaje')}*`, t.notes);
   return L.join('\n');
 }
 
