@@ -31,7 +31,7 @@ jobs:
         id: r
         env:
           SITIO: https://ruta-nyc.app-ruta.workers.dev/
-          PRUEBA: "true"
+          PRUEBA: ${{ inputs.prueba }}
         run: |
           if node .github/vigila.mjs > salida.txt 2>&1; then echo 'bien=si' >> "$GITHUB_OUTPUT"; else echo 'bien=no' >> "$GITHUB_OUTPUT"; fi
           cat salida.txt

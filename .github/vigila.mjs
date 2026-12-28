@@ -29,4 +29,3 @@ if (process.env.PRUEBA === 'true') { console.log('- Esto es solo una prueba del 
 // justo después de un cambio, Cloudflare tarda un momento en publicarlo: se da tiempo antes de avisar
 let M = await revisar(); for (let i = 0; M.length && i < 2; i++) { await espera(+(process.env.ESPERA || 180)); M = await revisar(); }
 M.push(...await librerias()); if (M.length) { console.log(M.map(x => `- ${x}`).join('\n')); process.exit(1); } console.log(`Todo bien: ${codigo.length} archivos iguales, protecciones puestas, sin fallas conocidas`);
-
