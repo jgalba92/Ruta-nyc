@@ -27,7 +27,9 @@ Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Lo ú
 | `data/osm.json` | Hoteles, comida y atracciones de OpenStreetMap para buscar sin conexión |
 | `legal.js` | Términos de uso y política de privacidad |
 | `config.js` | Claves opcionales de Google, conteo de visitas y datos de quien responde por la app |
+| `cuenta.js` | Mantiene iguales los viajes de quien entra a su cuenta |
 | `worker/index.js` | Recibe los mensajes de Escríbenos en Cloudflare |
+| `worker/cuentas.js` | Entrar con Google, sesiones y viajes cifrados |
 | `wrangler.jsonc` | Configuración de Cloudflare |
 | `_headers` | Protecciones que Cloudflare agrega a cada respuesta |
 | `.assetsignore` | Archivos del repositorio que no se publican |
@@ -47,6 +49,18 @@ En el panel de Cloudflare: Workers & Pages, Create application, conectar GitHub,
 - **Visitas:** se crea el sitio en Web Analytics, se pone el token en `vistas` de `config.js` y se agregan los dos dominios que dice ahí a la CSP. No carga cuando la página se abre con un viaje dentro del enlace.
 - **Correo de contacto:** al llenar `legal` en `config.js` la política muestra quién responde y el formulario empieza a pedir correo, con autorización.
 - **Probar en el computador:** `npm ci` y `npx wrangler dev`.
+
+## Activar las cuentas
+
+Están apagadas hasta que existan estas tres cosas. Sin ellas la app no muestra nada de cuentas.
+
+1. **Responsable:** nombre y correo en `legal` de `config.js`.
+2. **Google:** en Google Cloud, un cliente OAuth de tipo aplicación web con la dirección de retorno `https://TU-DIRECCION/api/entrar/google/vuelta` y solo los permisos `openid` y `email`.
+3. **Variables del Worker** en Cloudflare, Settings, Variables and Secrets: `GOOGLE_ID` (texto), `GOOGLE_SECRETO` (secreto) y `CLAVE` (secreto, una frase al azar de 32 letras o más). Guarda una copia de `CLAVE` en un gestor de contraseñas: con ella se cifran los viajes y sin ella no se pueden leer. Ninguna va en este repositorio.
+
+Antes de activarlas, pon la fecha real en `VIGE` (`legal.js`) y la misma en `TERMINOS` (`worker/cuentas.js`). Al cambiar de dominio se agrega la nueva dirección de retorno en Google.
+
+Cómo funciona: no hay contraseñas propias. La sesión es una cookie que la página no puede leer y en la base solo queda su huella. Cada viaje lleva un número de versión, así un teléfono nunca pisa lo que cambió otro; si los dos editaron a la vez, quedan las dos versiones.
 
 ## Google como mapa base
 

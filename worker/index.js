@@ -1,17 +1,13 @@
-// Lo único que corre en el servidor: recibir los mensajes de Escríbenos. El resto de la app son archivos fijos.
+// Lo que corre en el servidor: los mensajes de Escríbenos y las cuentas. El resto de la app son archivos fijos.
+import { json, leer, mismoSitio } from './comun.js';
+import { cuentas, hayCuentas, limpiar } from './cuentas.js';
+
 const TIPOS = ['error', 'idea', 'pregunta', 'datos'], DIA = 400; // tope de mensajes por día, para que nadie llene la base
-const HEAD = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'", 'referrer-policy': 'no-referrer' };
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: HEAD });
 const TABLA = `CREATE TABLE IF NOT EXISTS mensajes (id INTEGER PRIMARY KEY, creado TEXT NOT NULL DEFAULT (datetime('now')), tipo TEXT NOT NULL, texto TEXT NOT NULL, correo TEXT, idioma TEXT, version TEXT, estado TEXT NOT NULL DEFAULT 'nuevo')`;
 const limpio = (s, n) => typeof s === 'string' ? s.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n) : '';
 
-async function leer(req, max) { // corta apenas pasa el tamaño, sin confiar en lo que diga el encabezado
-  const r = req.body?.getReader(); if (!r) return ''; let n = 0; const L = [];
-  for (;;) { const { done, value } = await r.read(); if (done) break; n += value.length; if (n > max) { await r.cancel(); return null; } L.push(value); }
-  const b = new Uint8Array(n); let i = 0; for (const x of L) { b.set(x, i); i += x.length; } return new TextDecoder().decode(b);
-}
 async function mensaje(req, env, url) {
-  if (req.headers.get('origin') !== url.origin) return json({ error: 'origen' }, 403);
+  if (!mismoSitio(req, url)) return json({ error: 'origen' }, 403);
   if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) return json({ error: 'formato' }, 415);
   // cinco por minuto desde la misma conexión. Cloudflare lleva esa cuenta un momento, aquí no se guarda la dirección IP
   if (env.LIMITE && !(await env.LIMITE.limit({ key: req.headers.get('cf-connecting-ip') || 'x' })).success) return json({ error: 'espera' }, 429);
@@ -30,11 +26,12 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     try {
-      if (url.pathname === '/api/estado' && req.method === 'GET') return json({ mensajes: !!env.DB });
+      if (url.pathname === '/api/estado' && req.method === 'GET') return json({ mensajes: !!env.DB, cuentas: hayCuentas(env) });
       if (url.pathname === '/api/mensaje') return req.method === 'POST' && env.DB ? await mensaje(req, env, url) : json({ error: 'metodo' }, 405);
-    } catch (e) { console.error('mensaje', e?.message); return json({ error: 'interno' }, 500); }
+      if (/^\/api\/(entrar|cuenta|viajes)(\/|$)/.test(url.pathname)) return await cuentas(req, env, url);
+    } catch (e) { console.error(url.pathname.split('/')[2], e?.message); return json({ error: 'interno' }, 500); }
     return json({ error: 'no existe' }, 404);
   },
   // una vez por semana borra lo que ya cumplió doce meses, como dice la política de privacidad
-  async scheduled(_, env) { await env.DB.prepare(TABLA).run(); await env.DB.prepare("DELETE FROM mensajes WHERE creado < datetime('now', '-12 months')").run(); },
+  async scheduled(_, env) { await env.DB.prepare(TABLA).run(); await env.DB.prepare("DELETE FROM mensajes WHERE creado < datetime('now', '-12 months')").run(); await limpiar(env); },
 };

@@ -250,3 +250,4 @@ body.big #panel{display:none}}
 .hh{margin-top:8px}.hh .f{margin-top:0;font-size:14px}.hh input{min-height:46px;padding:8px 10px}.hh .fx{align-self:end;min-height:46px;display:flex;align-items:center;font-weight:600;color:var(--act);font-size:15px}
 .hall{margin:14px 0 6px;padding:13px 14px;border-radius:8px;background:var(--soft)}
 .lgl{margin-top:14px;font-size:14px;color:var(--dim);line-height:1.5}.lgl a{color:var(--act);font-weight:600}#ct-e:not(:empty){color:var(--bad);font-weight:600;margin-top:12px}
+.acc:empty{display:none}#panel .acc{margin-top:26px}.acc.msg p{margin:4px 0 12px}.acc.msg b{display:block}.acc .row{border:0;background:var(--soft);border-radius:8px;padding:10px 13px;margin-bottom:6px}.ck.lk{align-items:flex-start;line-height:1.4}.ck.lk input{margin-top:1px}.ck.lk a{color:var(--act);font-weight:600}.ck.lk small{color:var(--dim);font-size:14px}#ac-e:not(:empty){color:var(--bad);font-weight:600;margin-top:12px}

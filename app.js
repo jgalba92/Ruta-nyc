@@ -7,6 +7,7 @@ import { only, publicCopy, tripText, tripImage } from './share.js?v=17';
 import { tripPDF } from './pdf.js?v=17';
 import { reviewG, dayState } from './review.js?v=17';
 import { terms, privacy, VIGE } from './legal.js?v=17';
+import { Cuenta } from './cuenta.js?v=17';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -74,7 +75,14 @@ const sheetFacts = p => { const u = PL.by[p.p || p.id], c = cost(u ? p : { ...p,
   return `<dl class="ft">${row('Horario', H.length ? H.map(x => `<span>${h(x)}</span>`).join('') : `<span>${p.w ? 'Confírmalo en su página' : 'Confírmalo en Google Maps'}</span>`)}${row('Costo', c && `<span>${p.t !== 'c' && p.pr ? `${c} por adulto` : c}</span>`)}${p.t === 'c' ? row('Sanidad', g ? `<span>${badge(p)}${g[0] === 'A' ? ' La mejor calificación' : g[0] === 'B' ? ' Intermedia, A es la mejor' : g[0] === 'C' ? ' La más baja de las tres' : ' Calificación pendiente'}</span>${g[1] ? `<span class="muted">Inspección del ${dayName(g[1])} ${g[1].slice(0, 4)}</span>` : ''}` : u ? '<span class="muted">La ciudad no publica letra para este local</span>' : '') : ''}${row('Página', host && `<a href="${h(p.w)}" target="_blank" rel="noopener" data-raw>${h(host)}</a>`)}</dl>`; };
 let openDay = null, tab = 'viaje', filter = 'all', showNet = false, netAuto = false, me = null, undoState = null, alertsAt = 0;
 let saveOK = true;
-const persist = () => { bestC.clear(); bestV++; try { localStorage.setItem(KEY, JSON.stringify(store)); saveOK = true; } catch { if (saveOK) toast('No se pudo guardar en este navegador. Comparte el enlace para no perder cambios.'); saveOK = false; } };
+const persist = () => { bestC.clear(); bestV++; acc.touch(); try { localStorage.setItem(KEY, JSON.stringify(store)); saveOK = true; } catch { if (saveOK) toast('No se pudo guardar en este navegador. Comparte el enlace para no perder cambios.'); saveOK = false; } };
+// cuenta opcional. Lo que llega de otro teléfono entra por aquí, siempre limpio y sin pasar por Deshacer
+const quiet = fn => { fn(); undoState = null; if (!own(store.trips, store.cur)) { store.cur = Object.keys(store.trips)[0] || null; openDay = null; } if (openDay != null && !trip()?.days[openDay]) openDay = null; persist(); render(); };
+const acc = new Cuenta({
+  trips: () => store.trips, clean: t => cleanTrip(t), idle: () => !sheet.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && (!!trip() || !draft?.base),
+  put: (id, t) => quiet(() => { store.trips[id] = t; if (!store.cur) store.cur = id; }), drop: id => quiet(() => { delete store.trips[id]; }),
+  copy: t => quiet(() => { const c = JSON.parse(JSON.stringify(t)); c.id = uid(); c.name = str(`${tr(t.name)} ${tr('(de este teléfono)')}`, 60); store.trips[c.id] = c; }), say: m => toast(m), draw: () => { $$('.acc').forEach(x => { x.outerHTML = accBox(x.dataset.k); }); }
+});
 function change(msg, fn) { const before = JSON.stringify(store); fn(); if (trip()) applyStay(trip()); undoState = before; persist(); render(); if (msg) toast(msg, true); }
 function toast(msg, undo) {
   const t = $('#toast'); t.innerHTML = `<span>${h(dot(msg))}</span>${undo ? '<button data-a="undo">Deshacer</button>' : ''}`; t.classList.add('on'); if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); }
@@ -301,7 +309,7 @@ function savedView() {
   const keys = Object.keys(g).sort((a, b) => (a === 'h' ? -1 : b === 'h' ? 1 : a - b));
   return `<h2 class="sec">Imperdibles por ubicar (${sv.length})</h2><p class="muted">No caben todos en un día. Aquí ves dónde encaja cada uno según lo que ya vas a visitar.</p>${add}${keys.map(k => `<details class="grp"${openDay == null && k === keys[0] ? ' open' : ''}><summary class="row">${k === 'h' ? 'Cerca de tu hotel, cualquier día' : k === 'n' ? 'Sin día cercano' : dayName(addDays(t.start, +k)) + ', ' + h(t.days[k].title || 'Día libre')} (${g[k].length})</summary>${g[k].sort((a, b) => (a[1]?.m || 0) - (b[1]?.m || 0)).map(([s, f]) => { const p = PL.full(s); return placeRow(p, f ? (`${f.m > 2200 ? (f.m / 1000).toFixed(1).replace('.', lang === 'en' ? '.' : ',') + ' km' : dur(f.m / 75) + ' a pie'} de ${h(f.s.n)}`) : h(p.a), `data-a="saved" data-id="${s.id}"`, `<button class="b s" data-a="sv-pick" data-id="${s.id}">Agregar</button>`, s.note ? `<span class="nl" data-raw>${h(s.note)}</span>` : ''); }).join('')}</details>`).join('')}`;
 }
-const welcome = () => `${newForm()}<div class="msg" style="margin-top:26px"><b>¿Ya te compartieron un viaje?</b>Ábrelo con el enlace que te mandaron y verás los mismos lugares y reservas. Aquí se empieza uno nuevo.<div class="btns" style="margin-top:10px"><button class="b s" data-a="import">Pegar el enlace</button></div></div>`;
+const welcome = () => `${newForm()}${accBox('w')}<div class="msg" style="margin-top:26px"><b>¿Ya te compartieron un viaje?</b>Ábrelo con el enlace que te mandaron y verás los mismos lugares y reservas. Aquí se empieza uno nuevo.<div class="btns" style="margin-top:10px"><button class="b s" data-a="import">Pegar el enlace</button></div></div>`;
 
 /* ---------- crear itinerario ---------- */
 let draft = null;
@@ -567,9 +575,35 @@ function setBaseTo(p, reorder) {
 }
 // dirección principal de la app. Si se abre desde otra, Mis itinerarios ofrece llevar el viaje a ella
 const moveTo = window.RUTA.principal && new URL(window.RUTA.principal).host !== location.host ? window.RUTA.principal : '';
+// se ofrece solo si el servidor tiene cuentas y la política dice quién responde por los datos
+let conCuentas = !!acc.d; const enter = (n, c = 'b p w') => `<a class="${c}" href="api/entrar/google">${n}</a>`;
+const accSay = () => ({ ok: 'Todo guardado en tu cuenta', sinred: 'Sin internet. Se guarda en tu cuenta al volver la señal', error: 'No se pudo guardar en tu cuenta. Lo intento otra vez en un rato' })[acc.estado] || 'Guardando en tu cuenta';
+function accBox(k) {
+  const box = (c, x) => `<div class="acc${c}" data-k="${k}">${x}</div>`; if (!conCuentas) return box('', '');
+  if (acc.activa) return k === 'w' ? box('', '') : box('', `<div class="row"><button class="g" data-a="cuenta"><b data-raw>${h(acc.d.correo)}</b><small${acc.estado === 'ok' ? ' class="okk"' : ''}>${accSay()}</small></button>${k === 'c' ? '' : '<button class="b s" data-a="cuenta">Mi cuenta</button>'}</div>`);
+  if (acc.vencida) return box(' msg', `<b>Tu sesión se cerró</b><p>Tus viajes siguen en este teléfono. Entra otra vez para seguir guardándolos en tu cuenta.</p>${enter('Entrar con Google')}`);
+  return k === 'w' ? box(' msg', `<b>¿Ya tienes cuenta?</b><p>Entra y tus viajes aparecen en este teléfono.</p>${enter('Entrar con Google', 'b')}`) : box(' msg', `<b>Guárdalos en tu cuenta</b><p>Así los ves en cualquier teléfono y no se pierden si cambias el tuyo. Es gratis y opcional.</p>${enter('Entrar con Google')}`);
+}
+const accSheet = () => { if (!acc.d) return close(); const F = acc.d.fuera.map(id => store.trips[id]).filter(Boolean); show('Mi cuenta', `${accBox('c')}${F.length ? `<h3 class="sec">Solo en este teléfono</h3>${F.map(t => `<div class="row"><span class="g"><b data-raw>${h(t.name)}</b><small>${tripWhen(t)}</small></span><button class="b s" data-a="acc-up" data-id="${h(t.id)}">Subir</button></div>`).join('')}` : ''}
+  <h3 class="sec">Tus datos</h3><p>En la cuenta solo están tu correo y tus viajes, que se guardan cifrados.</p><div class="btns" style="margin-top:12px"><button class="b" data-a="acc-file">Descargar mis datos</button><button class="b" data-a="acc-out">Cerrar sesión</button><button class="b x" data-a="acc-del">Borrar mi cuenta</button></div>${docNav('')}`); };
+const tripWhen = t => `${dayName(t.start)} a ${dayName(addDays(t.start, t.days.length - 1))}`;
+const lnk = (k, n) => `<a href="#${k}" target="_blank" rel="noopener">${n}</a>`;
+async function newAccSheet() {
+  let n; try { n = (await acc.api('/cuenta/nueva')).j; } catch { return toast('No hay internet. Intenta entrar otra vez.'); } if (!n.correo) return toast('Pasó mucho tiempo. Toca Entrar con Google otra vez.');
+  newAccSheet.n = n; show('Crear tu cuenta', `<form id="acf"><p>Entras con <b data-raw>${h(n.correo)}</b></p><p class="muted" style="margin-top:6px">Guardamos solo tu correo y los viajes que elijas. Puedes descargarlos o borrar la cuenta cuando quieras.</p>
+  <label class="ck lk" style="margin-top:14px"><input type="checkbox" id="ac-t"><span>Acepto los ${lnk('terminos', 'Términos de uso')} y tengo 18 años o más</span></label><label class="ck lk" style="margin-top:6px"><input type="checkbox" id="ac-p"><span>Autorizo guardar mi correo y mis viajes, también fuera de Colombia, como explica la ${lnk('privacidad', 'Política de privacidad')}</span></label>
+  <p class="al" id="ac-e" role="alert"></p><button class="b p w" style="margin-top:14px;min-height:52px;font-size:17px">Crear mi cuenta</button><button type="button" class="b w" style="margin-top:8px" data-a="close">Ahora no</button></form>`);
+}
+async function logged() { // ya hay sesión: une la cuenta con lo que haya en este teléfono
+  let L; try { const c = (await acc.api('/cuenta')).j.cuenta; if (!c) return toast('No se pudo entrar. Intenta otra vez.'); L = await acc.entrar(c); } catch { return toast('No se pudo entrar. Revisa tu internet e intenta otra vez.'); }
+  conCuentas = true; acc.o.draw(); if (!L.length) { close(); return toast('Listo, ya entraste a tu cuenta'); }
+  show('¿Qué viajes guardas en tu cuenta?', `<form id="auf"><p>Los que marques aparecen en todos los teléfonos donde entres. Los demás quedan solo aquí.</p>${L.map(id => `<label class="ck lk" style="margin-top:8px"><input type="checkbox" value="${h(id)}" checked><span><b data-raw>${h(store.trips[id].name)}</b><br><small>${tripWhen(store.trips[id])}</small></span></label>`).join('')}<button class="b p w" style="margin-top:16px;min-height:52px;font-size:17px">Guardar en mi cuenta</button></form>`);
+}
+const outSheet = () => show('Cerrar sesión', `<form id="aof"><p>Tus viajes siguen guardados en tu cuenta.</p><label class="ck lk" style="margin-top:10px"><input type="checkbox" id="ao-q"><span>Quitar también mis viajes de este teléfono<br><small>Márcalo si este teléfono no es tuyo</small></span></label><label class="ck lk" style="margin-top:6px"><input type="checkbox" id="ao-t"><span>Cerrar sesión en todos mis teléfonos</span></label><p class="al" id="ac-e" role="alert"></p><button class="b p w" style="margin-top:14px">Cerrar sesión</button></form>`);
+const delSheet = () => show('¿Borrar tu cuenta?', `<p>Se borran tu correo y todos los viajes guardados en la cuenta. No se puede deshacer.</p><p style="margin-top:8px">Los viajes que ya están en este teléfono se quedan aquí.</p><p class="al" id="ac-e" role="alert"></p><div class="nx"><button class="b p" data-a="cuenta">No, volver</button><button class="b x" data-a="acc-kill">Sí, borrar mi cuenta</button></div>`);
 function tripsSheet() {
   const L = Object.values(store.trips);
-  show('Mis itinerarios', `${L.map(t => `<div class="row"><button class="g" data-a="use" data-id="${h(t.id)}"><b>${h(t.name)}${t.id === store.cur ? ' (abierto)' : ''}</b><small>${dayName(t.start)} a ${dayName(addDays(t.start, t.days.length - 1))}${t.base ? ', ' + h(t.base.n) : ''}</small></button></div>`).join('') || '<p>Todavía no tienes itinerarios.</p>'}
+  show('Mis itinerarios', `${accBox('t')}${L.map(t => `<div class="row"><button class="g" data-a="use" data-id="${h(t.id)}"><b>${h(t.name)}${t.id === store.cur ? ' (abierto)' : ''}</b><small>${dayName(t.start)} a ${dayName(addDays(t.start, t.days.length - 1))}${t.base ? ', ' + h(t.base.n) : ''}</small></button></div>`).join('') || '<p>Todavía no tienes itinerarios.</p>'}
   <div class="btns" style="margin:16px 0"><button class="b p" data-a="new">Crear otro</button><button class="b" data-a="import">Importar</button></div>
   ${trip() ? `<h3 class="sec">Editar ${h(trip().name)}</h3><form id="tf"><label class="f">Nombre<input id="tf-n" value="${h(trip().name)}" maxlength="60" required></label><button type="button" class="b w" data-a="dates" style="margin-top:14px">Fechas, check in y vuelos</button><div class="two"><label class="f">Terminan a más tardar<input id="tf-till" type="time" value="${hhmm((trip().till ?? 1320) % 1440)}"></label><label class="f">Comidas al día<select id="tf-m">${[0, 1, 2, 3, 4].map(n => `<option${n === (trip().meals ?? 3) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><div class="btns" style="margin-top:14px"><button class="b p">Guardar</button><button type="button" class="b" data-a="dup">Duplicar</button><button type="button" class="b" data-a="file">Descargar copia</button><button type="button" class="b x" data-a="rm-trip">Eliminar</button></div></form>${moveTo ? '<h3 class="sec">Dirección nueva</h3><p>La app tiene una dirección nueva. Abre este viaje allá y guárdalo. Aquí también se queda, pero los cambios que hagas en una no pasan a la otra.</p><button class="b p w" style="margin-top:12px" data-a="move">Llevar este viaje</button>' : ''}` : ''}<h3 class="sec">Ayuda</h3><div class="btns"><button class="b s" data-a="contact">Escríbenos</button><button class="b s" data-a="terms">Términos de uso</button><button class="b s" data-a="privacy">Privacidad</button></div>`);
 }
@@ -593,8 +627,8 @@ const who = () => { const l = window.RUTA.legal || {}; return l.responsable && l
 const doc = L => L.map(([a, b]) => `<h3 class="sec">${a}</h3><p>${b}</p>`).join('');
 const docNav = k => `<h3 class="sec">También puedes ver</h3><div class="btns">${[['terms', 'Términos de uso'], ['privacy', 'Privacidad'], ['sources', 'Fuentes y licencias'], ['credits', 'Autores de las fotos'], ['contact', 'Escríbenos']].filter(x => x[0] !== k).map(([a, n]) => `<button class="b s" data-a="${a}">${n}</button>`).join('')}</div>`;
 const since = `<p class="muted">Vigente desde el ${dayName(VIGE)} ${VIGE.slice(0, 4)}</p>`;
-const termsSheet = () => show('Términos de uso', `${since}${doc(terms())}${docNav('terms')}`);
-const privacySheet = () => { const w = who(); show('Política de privacidad', `${since}<h3 class="sec">Quién responde por tus datos</h3>${w ? `<p data-raw>${[w.responsable, w.direccion, w.correo, w.telefono].filter(Boolean).map(h).join('<br>')}</p>` : '<p>El creador de Ruta NYC, una persona natural en Colombia. Para cualquier tema de datos, usa Escríbenos.</p>'}${doc(privacy({ who: w, stats: !!window.RUTA.vistas && onCF, cf: onCF }))}${docNav('privacy')}`); };
+const termsSheet = () => show('Términos de uso', `${since}${doc(terms({ cuentas: conCuentas }))}${docNav('terms')}`);
+const privacySheet = () => { const w = who(); show('Política de privacidad', `${since}<h3 class="sec">Quién responde por tus datos</h3>${w ? `<p data-raw>${[w.responsable, w.direccion, w.correo, w.telefono].filter(Boolean).map(h).join('<br>')}</p>` : '<p>El creador de Ruta NYC, una persona natural en Colombia. Para cualquier tema de datos, usa Escríbenos.</p>'}${doc(privacy({ who: w, stats: !!window.RUTA.vistas && onCF, cf: onCF, cuentas: conCuentas }))}${docNav('privacy')}`); };
 const sourcesSheet = () => show('Fuentes y licencias', `<h3 class="sec">Metro</h3><p>Los horarios se obtuvieron de la MTA, vigentes del ${NET.from_.slice(6)}/${NET.from_.slice(4, 6)}/${NET.from_.slice(0, 4)} al ${NET.to.slice(6)}/${NET.to.slice(4, 6)}/${NET.to.slice(0, 4)}, y están guardados en este sitio. No se garantiza que estén completos o al día.</p>
   <h3 class="sec">Licencias</h3><ul class="lic"><li>Lugares y mapa: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, licencia ODbL.</li><li>Fotos: Wikimedia Commons, cada una con su autor y licencia.</li><li>Puntajes y reseñas: los muestra Google dentro de su recuadro, la app no los copia.</li><li>Letras de sanidad: datos abiertos del Departamento de Salud de la ciudad de Nueva York, copia del ${dayName(GRD.at)} ${GRD.at.slice(0, 4)}. Pueden cambiar con cada inspección.</li><li>Precios: por adulto, revisados en diciembre de 2026. Los de restaurantes son un rango estimado.</li><li>Letras Jost y Figtree: licencia OFL.</li><li>Código de terceros: <a href="vendor/LICENSES.txt" target="_blank" rel="noopener">Leaflet, MapLibre y SortableJS</a>.</li></ul>
   <h3 class="sec">¿Algo por corregir?</h3><p>Si eres autor o dueño de algo que aparece aquí y quieres que lo cambie o lo quite, usa Escríbenos.</p>${docNav('sources')}`);
@@ -827,6 +861,9 @@ const A = {
   'dup-new': () => dupGo(false), 'dup-all': () => dupGo(true),
   'pick-day'(d) { $('#pd').value = d.i; $('#pd').dataset.u = 1; $('#pd').focus({ preventScroll: true }); $$('.dy').forEach(b => b.classList.toggle('p', b.dataset.i === d.i)); fitTx(); },
   quick(d) { const p = hits[+d.h], i = +d.i; if (inTrip(p).length) return dupSheet(p, i); const s = ref(p); return propose(lessSaved(s), i, [(trip().saved || []).find(x => sid(x) === sid(s)) || s], `${p.n} quedó el ${dayOf(i)}`); },
+  cuenta: accSheet, 'acc-up': async d => { await acc.subirTambien([d.id]); if (sheet.open) accSheet(); }, 'acc-out': outSheet, 'acc-del': delSheet,
+  async 'acc-kill'() { let ok = false; try { ok = await acc.borrar(); } catch {} if (!ok) return void ($('#ac-e').textContent = 'No se pudo. Revisa tu internet e intenta otra vez.'); close(); toast('Tu cuenta quedó borrada'); },
+  async 'acc-file'() { let r; try { r = await acc.api('/cuenta/datos'); } catch {} if (r?.s !== 200) return toast('No se pudo. Revisa tu internet e intenta otra vez.'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.j, null, 1)], { type: 'application/json' })); a.download = 'mis-datos.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   async move() { location.href = `${moveTo}#v=${await pack(trip())}`; }, legal: () => termsSheet(), terms: () => termsSheet(), privacy: () => privacySheet(), sources: () => sourcesSheet(), contact: d => contactSheet(d.k), credits: () => creditsSheet(), 'sh-pdf': () => pdfSheet(),
   dates: () => datesSheet(), lang: () => langSheet(),
   async 'set-lang'(d) { if ($('#nf')) readDraft($('#nf')); try { await setLang(d.l, true); } catch { return toast('No pude cargar ese idioma. Revisa tu conexión.'); } close(); cache.clear(); render.top = null; relabel(); render(); },
@@ -872,7 +909,7 @@ const A = {
   rest(d) { const t = trip(); if (!t.base) return toast('Primero pon tu hotel.'); close(); change('Descanso agregado', () => place(+d.i, { id: uid(), n: 'Descanso en el hotel', a: t.base.a, ll: t.base.ll, t: 'h', m: 90 })); },
   use(d) { close(); store.cur = d.id; openDay = null; mt = { a: null, b: null, date: null, at: null }; persist(); render(); },
   dup() { close(); openDay = null; change('Copia creada', () => { const t = JSON.parse(JSON.stringify(trip())); t.id = uid(); t.name += ' (copia)'; store.trips[t.id] = t; store.cur = t.id; }); },
-  'rm-trip'() { close(); openDay = null; change('Itinerario eliminado', () => { delete store.trips[store.cur]; store.cur = Object.keys(store.trips)[0] || null; }); },
+  'rm-trip'() { close(); openDay = null; change(acc.esta(store.cur) ? 'Itinerario eliminado en todos tus teléfonos' : 'Itinerario eliminado', () => { delete store.trips[store.cur]; store.cur = Object.keys(store.trips)[0] || null; }); },
   file() { const t = trip(), a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(t, null, 1)], { type: 'application/json' })); a.download = `${norm(t.name).replace(/[^a-z0-9]+/g, '-')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   native() { navigator.share({ title: shr.t.name, text: shr.msg, url: shr.url }).catch(() => {}); },
   gdir: d => gSheet(d.x, d.y, d.w, d.n), 'st-to'(d) { mt.b = { n: NET.S[d.id][0], ll: stLL(d.id) }; map.closePopup(); A.tab({ t: 'metro' }); mtShow(); },
@@ -885,7 +922,7 @@ const A = {
 const mtShow = () => { if (mt.a && mt.b) $('#mt-out').scrollIntoView({ block: 'start' }); };
 const locate = ok => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok([+p.coords.latitude.toFixed(5), +p.coords.longitude.toFixed(5)]), () => toast('No pude leer tu ubicación. Revisa el permiso del navegador.'), { enableHighAccuracy: true, timeout: 9000 }) : toast('Este navegador no da la ubicación.');
 // lo que calcula muestra de una vez que está trabajando, y no recibe otro toque mientras tanto
-const SLOW = new Set(['put', 'quick', 'sv-add', 'dup-yes', 'dup-move', 'dup-new', 'dup-all', 'pl-add', 'pl-rep', 'gift-add', 'fit', 'opt', 'prop', 'meal', 'meal-put', 'meals-fill', 'near', 'near-put', 'around']);
+const SLOW = new Set(['put', 'quick', 'sv-add', 'dup-yes', 'dup-move', 'dup-new', 'dup-all', 'pl-add', 'pl-rep', 'gift-add', 'fit', 'opt', 'prop', 'meal', 'meal-put', 'meals-fill', 'near', 'near-put', 'around', 'acc-up', 'acc-kill', 'acc-file']);
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled || b.classList.contains('wait')) return; const f = A[b.dataset.a]; if (!f) return; if (!SLOW.has(b.dataset.a)) return void f(b.dataset, e);
   b.classList.add('wait'); b.setAttribute('aria-busy', 'true'); await shown(); try { await f(b.dataset, e); } finally { b.classList.remove('wait'); b.removeAttribute('aria-busy'); }
@@ -899,6 +936,15 @@ document.addEventListener('submit', async e => {
   if (f.id === 'af') { draft.sv = !!$('#af-sv')?.checked; return manyPreview(); }
   if (f.id === 'hrf') return saveHours(f);
   if (f.id === 'ctf') return sendContact(f);
+  if (f.id === 'acf' || f.id === 'aof' || f.id === 'auf') {
+    const b = $('button.p', f), e = $('#ac-e'), bad = 'No se pudo. Revisa tu internet e intenta otra vez.'; if (b.classList.contains('wait')) return; if (e) e.textContent = '';
+    if (f.id === 'auf') { const ids = $$('input:checked', f).map(x => x.value); close(); acc.subirTambien(ids); return toast(ids.length ? 'Listo, ya entraste a tu cuenta' : 'Entraste. Tus viajes quedaron solo en este teléfono'); }
+    if (f.id === 'acf' && !($('#ac-t').checked && $('#ac-p').checked)) return void (e.textContent = 'Para crear la cuenta marca las dos casillas.');
+    b.classList.add('wait'); try {
+      if (f.id === 'acf') { const r = await acc.api('/cuenta/crear', 'POST', { acepta: true, autoriza: true, terminos: newAccSheet.n.terminos }); if (r.s === 200) return void await logged(); e.textContent = r.j.error === 'vencio' ? 'Pasó mucho tiempo. Toca Entrar con Google otra vez.' : r.j.error === 'espera' ? 'Hoy se crearon muchas cuentas. Intenta mañana.' : bad; }
+      else if (await acc.salir({ todos: $('#ao-t').checked, quitar: $('#ao-q').checked })) { close(); toast('Cerraste la sesión'); } else e.textContent = $('#ao-q').checked ? 'Falta guardar cambios en tu cuenta, así que no quité nada. Revisa tu internet e intenta otra vez.' : bad;
+    } catch { e.textContent = bad; } finally { b.classList.remove('wait'); } return;
+  }
   if (f.id === 'ntf') { const v = $('#nt-t').value.trim(); if (!v && !$('[data-a=note-del]', f)) return close(); setNote(+f.dataset.i, f.dataset.j == null ? null : +f.dataset.j, v); }
   if (f.id === 'dtf') { const x = readStay(), e2 = badStay(x); if (e2) return toast(e2); close(); openDay = null; change('Fechas guardadas', () => { const t = trip(); setDates(t, x.s, x.e); t.stay = x.y; if (x.y.dt != null && x.y.dl) { const z = t.days.at(-1); z.stops = z.stops.filter(s => !(s.t === 'h' && /maletas/i.test(s.n || ''))); } }); toTop(); }
   if (f.id === 'im') { try { const file = $('#im-f').files[0], tx = $('#im-t').value.trim(); let t; if (file) { if (file.size > 2e6) throw 0; t = { trip: JSON.parse(await file.text()) }; if (!Array.isArray(t.trip.days) || !okDate(t.trip.start)) throw 0; } else t = await unpack((tx.split('#v=')[1] || tx).trim().split(/\s/)[0], uid); await openGift(t); } catch { toast('No pude leer ese itinerario. Copia el enlace completo.'); } }
@@ -958,18 +1004,22 @@ function render() {
   sorter?.destroy(); sorter = null; const st = $('.strip');
   if (st && window.Sortable) sorter = Sortable.create(st, { handle: '.grip', draggable: '.st[data-j]:not([data-fixed])', animation: 120, onStart: () => $$('.lg,.nt', st).forEach(x => x.style.display = 'none'), onEnd: () => { const i = +st.dataset.i, o = $$('.st[data-j]', st).map(x => +x.dataset.j); if (o.every((v, k) => v === k)) return render(); change('Orden cambiado', () => { const s = stopsOf(i).slice(); trip().days[i].stops = o.map(k => s[k]); }); } });
 }
-const PAGES = { '#terminos': () => termsSheet(), '#privacidad': () => privacySheet(), '#fuentes': () => sourcesSheet(), '#escribenos': () => contactSheet() };
+const PAGES = { '#terminos': () => termsSheet(), '#privacidad': () => privacySheet(), '#fuentes': () => sourcesSheet(), '#escribenos': () => contactSheet(),
+  '#cuenta': () => logged(), '#cuenta-nueva': () => newAccSheet(), '#entrar-cancelado': () => toast('No entraste. Puedes seguir usando la app sin cuenta.'), '#entrar-error': () => toast('No se pudo entrar. Intenta otra vez.'), '#entrar-espera': () => toast('Muchos intentos seguidos. Espera un minuto.') };
 async function fromHash() {
-  if (own(PAGES, location.hash)) { PAGES[location.hash](); history.replaceState(null, '', location.pathname); return; }
+  if (own(PAGES, location.hash)) { const f = PAGES[location.hash]; history.replaceState(null, '', location.pathname); await f(); return; }
   const m = location.hash.match(/^#v=([\w-]+)/); if (!m) return; if (counting) history.replaceState(null, '', location.pathname);
   try { await openGift(await unpack(m[1], uid)); } catch { history.replaceState(null, '', location.pathname); toast('Ese enlace está incompleto. Pide que te lo envíen otra vez.'); }
 }
+// qué tiene este servidor: buzón de mensajes y cuentas. Solo se espera si lo que se va a abrir depende de eso
+const estado = () => { if (!onCF) return; const p = fetch('api/estado', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => { if (!j) return; srv = !!j.mensajes; conCuentas = !!acc.d || !!(j.cuentas && who()); acc.o.draw(); }).catch(() => {}); return own(PAGES, location.hash) ? p : undefined; };
 let alertsOf = 0; const alertDay = () => alertsOf ? dayName(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(alertsOf * 1000))) : '';
 async function loadAlerts() { try { const j = await J('data/alerts.json', 20000); if (j.at === alertsOf) return; alertsOf = j.at; R.setAlerts(j.alerts); alertsAt = Date.now(); cache.clear(); if (trip() && tab !== 'explora' && !sheet.open && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) render(); } catch { /* sin avisos: la app lo dice en Metro */ } }
 if (trip()) { const k = dates(trip()).indexOf(nyToday()); openDay = k >= 0 ? k : null; }
 const relabel = () => { document.title = tr('Ruta NYC'); for (const [q, v] of [['#mapwrap', 'Mapa'], ['#filters', 'Filtrar el mapa por tipo'], ['#tabs', 'Secciones']]) $(q).setAttribute('aria-label', v); };
-Object.values(store.trips).forEach(applyStay); relabel(); watch(); render(); await fromHash(); loadAlerts(); setTimeout(loadIdx, 2500);
+Object.values(store.trips).forEach(applyStay); relabel(); watch(); render(); await estado(); await fromHash(); if (!acc.estado) acc.revisar(); loadAlerts(); setTimeout(loadIdx, 2500);
 addEventListener('hashchange', fromHash);
+addEventListener('online', () => acc.sync()); addEventListener('visibilitychange', () => { if (!document.hidden) acc.sync(); }); sheet.addEventListener('close', () => { if (acc.espera) acc.touch(); }); setInterval(() => { if (!document.hidden) acc.sync(); }, 60000);
 if (counting) { // Cloudflare Web Analytics, sin cookies
   const s = document.createElement('script'); s.type = 'module'; s.src = `https://static.cloudflareinsights.com/beacon.min.js?token=${encodeURIComponent(window.RUTA.vistas)}`; document.head.append(s); }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
