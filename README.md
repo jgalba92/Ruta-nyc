@@ -29,7 +29,10 @@ Todo corre en el navegador. En Cloudflare, los viajes se guardan en el perfil de
 | `config.js` | Claves opcionales de Google, conteo de visitas y datos de quien responde por la app |
 | `cuenta.js` | Mantiene iguales el perfil y los teléfonos, y une los cambios de varias personas |
 | `worker/index.js` | Recibe los mensajes de Escríbenos en Cloudflare |
-| `worker/cuentas.js` | Perfiles: entrar con Google, viajes cifrados e invitaciones |
+| `worker/cuentas.js` | Perfiles: entrar con Google o con un código por correo, viajes cifrados e invitaciones |
+| `worker/vigia.js` | Cuenta señales de ataque y le avisa al dueño |
+| `entrar.html`, `entrar.js` | Página del código por correo |
+| `.github/vigila.mjs` | Revisa cada hora la app publicada desde afuera |
 | `wrangler.jsonc` | Configuración de Cloudflare |
 | `_headers` | Protecciones que Cloudflare agrega a cada respuesta |
 | `.assetsignore` | Archivos del repositorio que no se publican |
@@ -56,9 +59,20 @@ Están apagadas hasta que existan estas tres cosas. Sin ellas la app no muestra 
 
 1. **Responsable:** nombre y correo en `legal` de `config.js`.
 2. **Google:** en Google Cloud, un cliente OAuth de tipo aplicación web con la dirección de retorno `https://TU-DIRECCION/api/entrar/google/vuelta` y solo los permisos `openid` y `email`.
-3. **Variables del Worker** en Cloudflare, Settings, Variables and Secrets: `GOOGLE_ID` (texto), `GOOGLE_SECRETO` (secreto) y `CLAVE` (secreto, una frase al azar de 32 letras o más). Guarda una copia de `CLAVE` en un gestor de contraseñas: con ella se cifran los viajes y sin ella no se pueden leer. Ninguna va en este repositorio.
+3. **Variables del Worker** en Cloudflare, Settings, Variables and Secrets: `GOOGLE_ID`, `GOOGLE_SECRETO` y `CLAVE` (una frase al azar de 32 letras o más), las tres de tipo Secret. Guarda una copia de `CLAVE` en un gestor de contraseñas: con ella se cifran los viajes y sin ella no se pueden leer. Ninguna va en este repositorio.
 
 Antes de activarlas, pon la fecha real en `VIGE` (`legal.js`) y la misma en `TERMINOS` (`worker/cuentas.js`). Al cambiar de dominio se agrega la nueva dirección de retorno en Google.
+
+### Código por correo, para quien no usa Google
+
+Aparece como un enlace pequeño debajo del botón de Google. Necesita dominio propio y Workers Paid, porque el plan gratis de Cloudflare solo envía a tu propio correo.
+
+1. En Email Service, agregar el dominio para enviar.
+2. En Turnstile, crear un widget de tipo Managed para la dirección de la app.
+3. En `wrangler.jsonc`, quitar las dos barras de la línea `send_email`.
+4. Variables del Worker, de tipo Secret: `CORREO_DE` (por ejemplo `hola@TU-DOMINIO`), `TURNSTILE_SITIO` (la clave del sitio) y `TURNSTILE` (la clave secreta).
+
+El código tiene 6 números, dura 10 minutos, sirve una vez, solo en el navegador que lo pidió, y se anula a los 5 intentos. Hay máximo 4 por correo y 100 en total al día (`MAX` en `worker/cuentas.js`). Los correos de Gmail entran siempre con Google.
 
 Cómo funciona:
 
@@ -67,6 +81,25 @@ Cómo funciona:
 - **Versiones.** Un teléfono nunca pisa lo que cambió otro. Si dos personas cambian días distintos, se unen los cambios. Si tocaron lo mismo, quedan las dos versiones.
 - **Compartir.** El dueño crea una invitación, para cambiar o solo ver, que sirve por 7 días y viaja en la parte del enlace que no llega al servidor. Cada invitado ve el viaje con un número propio. El dueño puede cambiar permisos, quitar personas y desactivar invitaciones.
 - **Borrar.** El dueño elimina el viaje para todos. Quien fue invitado solo sale. Al borrar el perfil se van sus viajes, también de los perfiles de los demás.
+
+## Vigilancia y avisos
+
+**Desde afuera, cada hora.** `.github/workflows/vigila.yml` revisa que la app responda, que cada archivo publicado sea idéntico al del repositorio, que las protecciones sigan puestas, que no haya archivos privados a la vista y que las librerías no tengan fallas conocidas. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le escribe al correo. No hay que configurar nada.
+
+**Desde adentro, cada 10 minutos.** `worker/vigia.js` suma señales de ataque: demasiadas solicitudes, entradas falsas con Google, códigos adivinados, intentos de abrir viajes ajenos, otras páginas que se hacen pasar por la app, robots que buscan archivos secretos, errores internos, perfiles creados en masa y base casi llena. Guarda cuántas hubo y a qué hora, nunca de quién. Avisa una vez cada 6 horas por tipo y manda un resumen los lunes. Los avisos salen por:
+
+- **Celular:** instalar la app ntfy, suscribirse a un canal con un nombre largo y al azar, y poner ese nombre en la variable `AVISO_CANAL` (Secret). El nombre funciona como contraseña del canal.
+- **Correo:** con dominio propio, activar `send_email` y poner `AVISO_DE` y `AVISO_A` (tu correo, verificado en Email Service). Es gratis.
+
+**Ataques masivos.** Cloudflare los frena solo. Para que además avise: Notifications, Add, HTTP DDoS Attack Alert.
+
+### Si hay un ataque
+
+1. **Parar:** crear la variable `PAUSA` con el valor `si`. Nadie entra ni guarda, la app sigue abriendo y cada teléfono conserva su copia. Al borrarla todo sigue igual. Con dominio propio también está Under Attack Mode.
+2. **Cerrar puertas:** cambiar la contraseña y cerrar sesiones en Google, GitHub y Cloudflare, y revisar quién hizo la última publicación.
+3. **Cambiar claves:** crear un `GOOGLE_SECRETO` nuevo. Para `CLAVE`, pasar la actual a `CLAVE_ANTES` y poner una nueva; cada viaje se cifra con la nueva la próxima vez que se guarda. Para sacar a todos: `DELETE FROM sesiones` en la base.
+4. **Recuperar:** D1 permite volver a cualquier minuto de los últimos 7 días (Time Travel).
+5. **Avisar:** si alguien vio datos personales, contarles a las personas afectadas y revisar con un abogado el reporte a la SIC.
 
 ## Google como mapa base
 

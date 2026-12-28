@@ -1,24 +1,33 @@
-// Perfiles: aquí viven los viajes. Se entra con Google, así que aquí no hay contraseñas que guardar ni que se puedan robar.
+// Perfiles: aquí viven los viajes. Se entra con Google o, quien no lo use, con un código que llega a su correo.
+// No hay contraseñas propias: no hay nada que olvidar, reiniciar ni que se pueda robar.
 // Solo funcionan si en Cloudflare existen estas variables (Settings, Variables and Secrets del Worker):
 //   GOOGLE_ID       identificador del cliente OAuth, termina en .apps.googleusercontent.com
 //   GOOGLE_SECRETO  secreto del mismo cliente (tipo Secret)
 //   CLAVE           frase al azar de 32 letras o más (tipo Secret). Cifra los viajes: si se pierde, los viajes guardados no se pueden leer
-// Mientras falte una, la app no muestra nada de cuentas.
-import { json, leer, mismoSitio } from './comun.js';
+// Mientras falte una, la app no muestra nada de cuentas. Para cambiar CLAVE: pasa la vieja a CLAVE_ANTES y pon la nueva en CLAVE.
+// Cada viaje se vuelve a cifrar con la nueva la próxima vez que se guarda.
+// El código por correo pide además: el enlace CORREO (wrangler.jsonc), CORREO_DE, TURNSTILE_SITIO y TURNSTILE (tipo Secret).
+import { json, leer, mismoSitio, red } from './comun.js';
 
 export const TERMINOS = '2026-12-27'; // versión que acepta quien crea la cuenta. Va con VIGE de legal.js
-const DIA = 86400, SESION = 60 * DIA, INACTIVA = 730 * DIA, CERRADA = 90 * DIA, INVITA = 7 * DIA, MAX = { viajes: 40, bytes: 90000, cuentasDia: 500, personas: 12, invitaciones: 20 };
-const enc = new TextEncoder(), dec = new TextDecoder(), ahora = () => Math.floor(Date.now() / 1000);
+const DIA = 86400, SESION = 60 * DIA, INACTIVA = 730 * DIA, CERRADA = 90 * DIA, INVITA = 7 * DIA, MAX = { viajes: 40, bytes: 60000, cuentasDia: 500, personas: 12, invitaciones: 20, sesiones: 20, codigosDia: 100, codigosCorreo: 4, intentos: 5 }, ANO = 365 * DIA, CODIGO = 600;
+const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k), enc = new TextEncoder(), dec = new TextDecoder(), ahora = () => Math.floor(Date.now() / 1000);
 const b64 = b => btoa(Array.from(new Uint8Array(b), x => String.fromCharCode(x)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const de64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const azar = n => b64(crypto.getRandomValues(new Uint8Array(n))), sha = async s => b64(await crypto.subtle.digest('SHA-256', enc.encode(s)));
 export const hayCuentas = env => !!(env.DB && env.GOOGLE_ID && env.GOOGLE_SECRETO && env.CLAVE?.length >= 32);
+export const hayCorreo = env => !!(hayCuentas(env) && env.CORREO && env.CORREO_DE && env.TURNSTILE && env.TURNSTILE_SITIO);
 
 const TABLAS = [
   // correo: para mostrar con qué cuenta entró y responder. No se guarda nombre, foto ni nada más de Google
-  `CREATE TABLE IF NOT EXISTS cuentas (id TEXT PRIMARY KEY, google TEXT NOT NULL UNIQUE, correo TEXT NOT NULL, creada INTEGER NOT NULL, vista INTEGER NOT NULL, terminos TEXT NOT NULL, autorizo INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS cuentas (id TEXT PRIMARY KEY, google TEXT UNIQUE, correo TEXT NOT NULL, creada INTEGER NOT NULL, vista INTEGER NOT NULL, terminos TEXT NOT NULL, autorizo INTEGER NOT NULL)`,
+  // quien entra con código no tiene número de Google: lo identifica su correo
+  `CREATE UNIQUE INDEX IF NOT EXISTS cuentas_correo ON cuentas (correo) WHERE google IS NULL`,
+  // correo y código van como huellas firmadas: con una copia de esta tabla no se sabe a quién se le escribió ni qué código recibió
+  `CREATE TABLE IF NOT EXISTS codigos (id TEXT PRIMARY KEY, correo TEXT NOT NULL, codigo TEXT NOT NULL, pedido INTEGER NOT NULL, intentos INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE INDEX IF NOT EXISTS codigos_correo ON codigos (correo, pedido)`,
   // id es la huella del token: con una copia de esta tabla nadie puede entrar
-  `CREATE TABLE IF NOT EXISTS sesiones (id TEXT PRIMARY KEY, cuenta TEXT NOT NULL, vence INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sesiones (id TEXT PRIMARY KEY, cuenta TEXT NOT NULL, desde INTEGER NOT NULL, vence INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS sesiones_cuenta ON sesiones (cuenta)`,
   `CREATE TABLE IF NOT EXISTS viajes (cuenta TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, datos TEXT, cambio INTEGER NOT NULL, PRIMARY KEY (cuenta, id))`,
   // quién más está en un viaje. Cada persona lo ve con un número propio (alias), así no conoce el de nadie más. rol: edita o mira
@@ -32,15 +41,19 @@ let listas = false;
 const tablas = async env => { if (listas) return; await env.DB.batch(TABLAS.map(q => env.DB.prepare(q))); listas = true; };
 
 /* ---------- claves ---------- */
-const derivar = async (env, uso, sal, alg, usos) => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(sal), info: enc.encode(uso) }, await crypto.subtle.importKey('raw', enc.encode(env.CLAVE), 'HKDF', false, ['deriveKey']), alg, false, usos);
-const llaveFirma = env => derivar(env, 'firma', 'rutas', { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign', 'verify']);
-const llaveViajes = (env, cuenta) => derivar(env, 'viajes', cuenta, { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']); // una por cuenta
+const derivar = async (clave, uso, sal, alg, usos) => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(sal), info: enc.encode(uso) }, await crypto.subtle.importKey('raw', enc.encode(clave), 'HKDF', false, ['deriveKey']), alg, false, usos);
+const llaveFirma = env => derivar(env.CLAVE, 'firma', 'rutas', { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign', 'verify']);
+const llaveViajes = (clave, cuenta) => derivar(clave, 'viajes', cuenta, { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']); // una por cuenta
 async function firmar(env, o) { const p = b64(enc.encode(JSON.stringify(o))); return `${p}.${b64(await crypto.subtle.sign('HMAC', await llaveFirma(env), enc.encode(p)))}`; }
 async function abrir(env, s, uso) {
   try { const [p, f] = s.split('.'); if (!await crypto.subtle.verify('HMAC', await llaveFirma(env), de64(f), enc.encode(p))) return null; const o = JSON.parse(dec.decode(de64(p))); return o.uso === uso && o.vence > ahora() ? o : null; } catch { return null; }
 }
-async function cifrar(env, cuenta, id, texto) { const iv = crypto.getRandomValues(new Uint8Array(12)); return `${b64(iv)}.${b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`${cuenta}/${id}`) }, await llaveViajes(env, cuenta), enc.encode(texto)))}`; }
-async function descifrar(env, cuenta, id, s) { const [iv, d] = s.split('.').map(de64); return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`${cuenta}/${id}`) }, await llaveViajes(env, cuenta), d)); }
+async function cifrar(env, cuenta, id, texto) { const iv = crypto.getRandomValues(new Uint8Array(12)); return `${b64(iv)}.${b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`${cuenta}/${id}`) }, await llaveViajes(env.CLAVE, cuenta), enc.encode(texto)))}`; }
+async function descifrar(env, cuenta, id, s) {
+  const [iv, d] = s.split('.').map(de64), con = async clave => dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(`${cuenta}/${id}`) }, await llaveViajes(clave, cuenta), d));
+  try { return await con(env.CLAVE); } catch (e) { if (!env.CLAVE_ANTES) throw e; return con(env.CLAVE_ANTES); }
+}
+const sello = async (env, s) => b64(await crypto.subtle.sign('HMAC', await llaveFirma(env), enc.encode(s)));
 
 /* ---------- cookies y sesión ---------- */
 // __Host- obliga a que la cookie sea segura y de este sitio. HttpOnly: el código de la página no la puede leer
@@ -48,12 +61,14 @@ const cookie = (n, v, seg) => `__Host-${n}=${v}; Path=/; Secure; HttpOnly; SameS
 const leerCookie = (req, n) => (req.headers.get('cookie') || '').split(/;\s*/).find(x => x.startsWith(`__Host-${n}=`))?.slice(n.length + 8) || '';
 const ir = (a, galletas = []) => { const r = new Response(null, { status: 302, headers: { location: a, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } }); galletas.forEach(g => r.headers.append('set-cookie', g)); return r; };
 const con = (r, ...galletas) => { galletas.forEach(g => r.headers.append('set-cookie', g)); return r; };
-async function abrirSesion(env, cuenta) { const t = azar(32); await env.DB.prepare('INSERT INTO sesiones (id, cuenta, vence) VALUES (?, ?, ?)').bind(await sha(t), cuenta, ahora() + SESION).run(); return cookie('sesion', t, SESION); }
+async function abrirSesion(env, cuenta) { // como mucho 20 abiertas por persona: al pasar, se cierran las más viejas
+  const t = azar(32); await env.DB.batch([env.DB.prepare('INSERT INTO sesiones (id, cuenta, desde, vence) VALUES (?, ?, ?, ?)').bind(await sha(t), cuenta, ahora(), ahora() + SESION),
+    env.DB.prepare('DELETE FROM sesiones WHERE cuenta = ?1 AND vence > 0 AND id NOT IN (SELECT id FROM sesiones WHERE cuenta = ?1 AND vence > 0 ORDER BY desde DESC, rowid DESC LIMIT ?2)').bind(cuenta, MAX.sesiones)]); return cookie('sesion', t, SESION); }
 async function sesion(req, env) {
   const t = leerCookie(req, 'sesion'); if (!/^[\w-]{43}$/.test(t)) return null; const id = await sha(t);
-  const s = await env.DB.prepare('SELECT s.vence, c.id, c.correo, c.creada, c.vista, c.terminos FROM sesiones s LEFT JOIN cuentas c ON c.id = s.cuenta WHERE s.id = ?').bind(id).first();
+  const s = await env.DB.prepare('SELECT s.vence, s.desde, c.id, c.correo, c.creada, c.vista, c.terminos FROM sesiones s LEFT JOIN cuentas c ON c.id = s.cuenta WHERE s.id = ?').bind(id).first();
   // vence en negativo: la persona la cerró desde otro teléfono o borró su perfil. El teléfono quita entonces su copia de los viajes
-  if (s && s.vence < 0) return { cerrada: true }; if (!s?.id || s.vence <= ahora()) return null;
+  if (s && s.vence < 0) return { cerrada: true }; if (!s?.id || s.vence <= ahora() || s.desde < ahora() - ANO) return null; // al año se entra de nuevo, aunque la use a diario
   // se alarga sola mientras se use, y deja constancia del último día para saber qué cuentas están abandonadas
   const mas = s.vence < ahora() + SESION / 2, Q = []; if (mas) Q.push(env.DB.prepare('UPDATE sesiones SET vence = ? WHERE id = ?').bind(ahora() + SESION, id)); if (s.vista < ahora() - DIA) Q.push(env.DB.prepare('UPDATE cuentas SET vista = ? WHERE id = ?').bind(ahora(), s.id)); if (Q.length) await env.DB.batch(Q);
   return { ...s, sesion: id, renueva: mas ? cookie('sesion', t, SESION) : null };
@@ -70,21 +85,57 @@ async function salidaGoogle(env, url) {
 async function vueltaGoogle(req, env, url) {
   const fuera = cookie('entrada', '', 0), mal = m => ir(`/#entrar-${m}`, [fuera]), e = await abrir(env, leerCookie(req, 'entrada'), 'entrada'), code = url.searchParams.get('code');
   if (url.searchParams.get('error')) return mal('cancelado'); if (!e || !code || url.searchParams.get('state') !== e.estado) return mal('error');
-  const r = await fetch(google(env, url).token, { method: 'POST', body: new URLSearchParams({ code, client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SECRETO, redirect_uri: `${url.origin}/api/entrar/google/vuelta`, grant_type: 'authorization_code', code_verifier: e.prueba }) });
+  const r = await fetch(google(env, url).token, { method: 'POST', signal: AbortSignal.timeout(8000), body: new URLSearchParams({ code, client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SECRETO, redirect_uri: `${url.origin}/api/entrar/google/vuelta`, grant_type: 'authorization_code', code_verifier: e.prueba }) });
   if (!r.ok) { console.error('google', r.status); return mal('error'); }
   // el token llega directo de Google por una conexión segura; aun así se revisa que sea para esta app y para esta entrada
   let t; try { t = JSON.parse(dec.decode(de64((await r.json()).id_token.split('.')[1]))); } catch { return mal('error'); }
   if (!['https://accounts.google.com', 'accounts.google.com'].includes(t.iss) || t.aud !== env.GOOGLE_ID || !(t.exp > ahora()) || t.nonce !== e.nonce || t.email_verified !== true || !t.sub || !t.email) return mal('error');
-  const correo = String(t.email).slice(0, 200), c = await env.DB.prepare('SELECT id FROM cuentas WHERE google = ?').bind(String(t.sub)).first();
+  const correo = String(t.email).toLowerCase().slice(0, 200), c = await env.DB.prepare('SELECT id FROM cuentas WHERE google = ?').bind(String(t.sub)).first();
   if (c) { await env.DB.prepare('UPDATE cuentas SET correo = ?, vista = ? WHERE id = ?').bind(correo, ahora(), c.id).run(); return ir('/#cuenta', [fuera, await abrirSesion(env, c.id)]); }
+  // ese correo ya tenía perfil con código. Se unen solo si Google es quien maneja ese correo; si no, entra con su código
+  const v = await env.DB.prepare('SELECT id FROM cuentas WHERE google IS NULL AND correo = ?').bind(correo).first();
+  if (v) { if (!(t.hd || GMAIL.test(correo))) return mal('codigo'); await env.DB.prepare('UPDATE cuentas SET google = ?, vista = ? WHERE id = ?').bind(String(t.sub), ahora(), v.id).run(); return ir('/#cuenta', [fuera, await abrirSesion(env, v.id)]); }
   // cuenta nueva: no se guarda nada hasta que acepte. El correo espera quince minutos en una cookie firmada de su propio teléfono
   return ir('/#cuenta-nueva', [fuera, cookie('nueva', await firmar(env, { uso: 'nueva', sub: String(t.sub), correo, vence: ahora() + 900 }), 900)]);
 }
 async function crear(req, env, j) {
   const n = await abrir(env, leerCookie(req, 'nueva'), 'nueva'); if (!n) return json({ error: 'vencio' }, 400); if (j.acepta !== true || j.autoriza !== true || j.terminos !== TERMINOS) return json({ error: 'acepta' }, 400);
   if ((await env.DB.prepare('SELECT count(*) n FROM cuentas WHERE creada > ?').bind(ahora() - DIA).first('n')) >= MAX.cuentasDia) return json({ error: 'espera' }, 429);
-  await env.DB.prepare('INSERT INTO cuentas (id, google, correo, creada, vista, terminos, autorizo) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (google) DO NOTHING').bind(azar(16), n.sub, n.correo, ahora(), ahora(), TERMINOS, ahora()).run();
-  const c = await env.DB.prepare('SELECT id, correo FROM cuentas WHERE google = ?').bind(n.sub).first(); return con(json({ ok: true, cuenta: { id: c.id, correo: c.correo } }), cookie('nueva', '', 0), await abrirSesion(env, c.id));
+  await env.DB.prepare('INSERT INTO cuentas (id, google, correo, creada, vista, terminos, autorizo) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(azar(16), n.sub || null, n.correo, ahora(), ahora(), TERMINOS, ahora()).run();
+  const c = await env.DB.prepare(`SELECT id, correo FROM cuentas WHERE ${n.sub ? 'google = ?' : 'google IS NULL AND correo = ?'}`).bind(n.sub || n.correo).first(); return con(json({ ok: true, cuenta: { id: c.id, correo: c.correo } }), cookie('nueva', '', 0), await abrirSesion(env, c.id));
+}
+
+/* ---------- entrar con un código por correo ---------- */
+const GMAIL = /@(gmail|googlemail)\.com$/, CORREO = /^[^\s@<>"',;:()\\]{1,64}@[a-z0-9.-]{1,180}\.[a-z]{2,24}$/;
+const CARTA = {
+  es: ['es tu código para entrar', 'Escríbelo en la app. Sirve por 10 minutos y una sola vez.', 'Nadie te lo va a pedir por teléfono ni por mensaje. Si no lo pediste tú, borra este correo.'],
+  en: ['is your sign-in code', 'Type it in the app. It works for 10 minutes and only once.', "No one will ask you for it by phone or message. If you didn't request it, delete this email."],
+  pt: ['é seu código para entrar', 'Digite no app. Vale por 10 minutos e uma única vez.', 'Ninguém vai pedi-lo por telefone nem mensagem. Se não foi você, apague este e-mail.'],
+  fr: ['est votre code de connexion', "Saisissez-le dans l'app. Il est valable 10 minutes et une seule fois.", "Personne ne vous le demandera par téléphone ni par message. Si vous n'avez rien demandé, supprimez cet e-mail."],
+};
+function seis() { const a = new Uint32Array(1); do crypto.getRandomValues(a); while (a[0] >= 4294000000); return String(a[0] % 1000000).padStart(6, '0'); } // sin preferencia por ningún número
+async function esPersona(req, env, url, token) { // Turnstile, el control contra robots de Cloudflare. Se revisa siempre en el servidor
+  if (typeof token !== 'string' || !token || token.length > 2048) return false; const donde = url.hostname === 'localhost' && env.TURNSTILE_PRUEBA || 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+  try { const r = await (await fetch(donde, { method: 'POST', signal: AbortSignal.timeout(8000), body: new URLSearchParams({ secret: env.TURNSTILE, response: token, remoteip: req.headers.get('cf-connecting-ip') || '' }) })).json(); return r.success === true && r.hostname === url.hostname && r.action === 'correo'; } catch { return false; }
+}
+async function pedirCodigo(req, env, url, j) {
+  const correo = typeof j.correo === 'string' ? j.correo.trim().toLowerCase() : ''; if (!CORREO.test(correo) || correo.includes('..')) return json({ error: 'correo' }, 400); if (GMAIL.test(correo)) return json({ error: 'google' }, 400); // esos entran con Google
+  if (!await esPersona(req, env, url, j.persona)) return json({ error: 'persona' }, 400);
+  const quien = await sello(env, `correo/${correo}`), t = ahora(), [dia, suyos] = (await env.DB.batch([env.DB.prepare('SELECT count(*) n FROM codigos WHERE pedido > ?').bind(t - DIA), env.DB.prepare('SELECT count(*) n, max(pedido) u FROM codigos WHERE correo = ? AND pedido > ?').bind(quien, t - DIA)])).map(x => x.results[0]);
+  if (dia.n >= MAX.codigosDia) return json({ error: 'tope' }, 429); if (suyos.n >= MAX.codigosCorreo || suyos.u > t - 60) return json({ error: 'espera' }, 400);
+  // el código queda atado a este navegador: aunque alguien lo vea o lo adivine, no sirve en otro
+  const id = azar(24), codigo = seis(), [a, b, c] = own(CARTA, j.idioma) ? CARTA[j.idioma] : CARTA.es; await env.DB.prepare('INSERT INTO codigos (id, correo, codigo, pedido) VALUES (?, ?, ?, ?)').bind(await sha(id), quien, await sello(env, `codigo/${id}/${codigo}`), t).run();
+  await env.CORREO.send({ from: { email: env.CORREO_DE, name: 'Ruta' }, to: correo, subject: `${codigo} ${a}`, text: `${codigo}\n\n${b}\n\n${c}` }); return con(json({ ok: true }), cookie('codigo', await firmar(env, { uso: 'codigo', id, correo, vence: t + CODIGO }), CODIGO));
+}
+async function usarCodigo(req, env, j) { // responde lo mismo si el código no existe, venció o ya se usó
+  const e = await abrir(env, leerCookie(req, 'codigo'), 'codigo'); if (!e) return json({ error: 'vencio' }, 400); const id = await sha(e.id), mal = r => json({ error: r ? 'codigo' : 'vencio' }, 400);
+  const r = await env.DB.prepare('UPDATE codigos SET intentos = intentos + 1 WHERE id = ? AND pedido > ? AND intentos < ? RETURNING codigo, intentos').bind(id, ahora() - CODIGO, MAX.intentos).first(); if (!r) return mal(false);
+  if (typeof j.codigo !== 'string' || !/^\d{6}$/.test(j.codigo) || r.codigo !== await sello(env, `codigo/${e.id}/${j.codigo}`)) return mal(true);
+  // se anula al usarlo, pero la fila queda un día para contar cuántos pidió
+  if (!await env.DB.prepare('UPDATE codigos SET intentos = 99 WHERE id = ? AND intentos < 99 RETURNING id').bind(id).first()) return mal(false);
+  const fuera = cookie('codigo', '', 0), c = await env.DB.prepare('SELECT id, google FROM cuentas WHERE correo = ? ORDER BY google IS NULL DESC LIMIT 1').bind(e.correo).first();
+  if (c?.google) return con(json({ error: 'google' }, 400), fuera); if (c) { await env.DB.prepare('UPDATE cuentas SET vista = ? WHERE id = ?').bind(ahora(), c.id).run(); return con(json({ ir: '#cuenta' }), fuera, await abrirSesion(env, c.id)); }
+  return con(json({ ir: '#cuenta-nueva' }), fuera, cookie('nueva', await firmar(env, { uso: 'nueva', sub: null, correo: e.correo, vence: ahora() + 900 }), 900));
 }
 
 /* ---------- viajes ---------- */
@@ -102,8 +153,12 @@ async function listaViajes(env, s) {
 const abrirViaje = async (env, u) => { const r = await env.DB.prepare('SELECT version, datos FROM viajes WHERE cuenta = ? AND id = ?').bind(u.dueno, u.id).first(); return r && { v: r.version, viaje: r.datos ? JSON.parse(await descifrar(env, u.dueno, u.id, r.datos)) : null }; };
 async function unViaje(env, s, id) { const u = await ubicar(env, s, id), r = u && await abrirViaje(env, u); if (!r || (!r.viaje && u.rol !== 'dueno')) return json({ error: 'no existe' }, 404); return json({ v: r.v, ...(r.viaje ? { viaje: { ...r.viaje, id } } : { x: 1 }) }); }
 // base es la versión que tenía el teléfono. Si ya hay otra más nueva no se pisa: responde 409 y el teléfono une los cambios
+// lo mínimo para que ningún teléfono se dañe al abrirlo. Cada teléfono, además, revisa y limpia campo por campo
+const obj = x => !!x && typeof x === 'object' && !Array.isArray(x), fecha = s => typeof s === 'string' && /^20\d\d-\d\d-\d\d$/.test(s) && !isNaN(Date.parse(`${s}T12:00:00Z`)) && new Date(`${s}T12:00:00Z`).toISOString().slice(0, 10) === s;
+const punto = l => Array.isArray(l) && l.length === 2 && l.every(x => typeof x === 'number') && Math.abs(l[0]) <= 85 && Math.abs(l[1]) <= 180, paradas = L => Array.isArray(L) && L.length <= 400 && L.every(x => obj(x) && (x.ll == null || punto(x.ll)));
+const sano = v => typeof v.name === 'string' && v.name.length <= 200 && fecha(v.start) && Array.isArray(v.days) && v.days.length > 0 && v.days.length <= 60 && v.days.every(d => obj(d) && paradas(d.stops)) && (v.saved == null || paradas(v.saved)) && (v.base == null || (obj(v.base) && punto(v.base.ll)));
 async function guardarViaje(env, s, id, j) {
-  const v = j.viaje, base = Number.isInteger(j.base) && j.base >= 0 ? j.base : -1; if (base < 0 || !v || typeof v !== 'object' || !Array.isArray(v.days) || v.id !== id) return json({ error: 'formato' }, 400);
+  const v = j.viaje, base = Number.isInteger(j.base) && j.base >= 0 ? j.base : -1; if (base < 0 || !obj(v) || v.id !== id || !sano(v)) return json({ error: 'formato' }, 400);
   const u = await ubicar(env, s, id); if (!u || (!base && u.rol !== 'dueno')) return json({ error: 'no existe' }, 404); if (u.rol === 'mira') return json({ error: 'mira' }, 403);
   const datos = await cifrar(env, u.dueno, u.id, JSON.stringify({ ...v, id: u.id })), mio = u.rol === 'dueno'; // quien no es dueño no puede revivir un viaje borrado
   const r = base ? await env.DB.prepare(`UPDATE viajes SET version = version + 1, datos = ?, cambio = ? WHERE cuenta = ? AND id = ? AND version = ?${mio ? '' : ' AND datos IS NOT NULL'} RETURNING version`).bind(datos, ahora(), u.dueno, u.id, base).first()
@@ -119,13 +174,13 @@ async function borrarViaje(env, s, id, j) {
 
 /* ---------- compartir ---------- */
 const ROL = r => r === 'edita' || r === 'mira';
-const tapado = c => { const [a, b] = c.split('@'); return `${a.slice(0, 2)}***@${b}`; }; // antes de entrar no se muestra el correo completo de quien invita
+const tapado = c => { const [a, b] = c.split('@'); return `${a.slice(0, Math.min(2, a.length - 1))}***@${b}`; }; // antes de entrar no se muestra el correo completo de quien invita
 async function invitar(env, s, id, j) {
   if (!ROL(j.rol)) return json({ error: 'formato' }, 400); const hay = !id.startsWith('c_') && await env.DB.prepare('SELECT 1 x FROM viajes WHERE cuenta = ? AND id = ? AND datos IS NOT NULL').bind(s.id, id).first(); if (!hay) return json({ error: 'no existe' }, 404);
   await env.DB.prepare('DELETE FROM invitaciones WHERE vence < ? AND dueno = ?').bind(ahora(), s.id).run(); if ((await env.DB.prepare('SELECT count(*) n FROM invitaciones WHERE dueno = ? AND viaje = ?').bind(s.id, id).first('n')) >= MAX.invitaciones) return json({ error: 'muchas' }, 403);
   const clave = azar(24); await env.DB.prepare('INSERT INTO invitaciones (id, dueno, viaje, rol, vence) VALUES (?, ?, ?, ?, ?)').bind(await sha(clave), s.id, id, j.rol, ahora() + INVITA).run(); return json({ clave });
 }
-const buscarInv = async (env, j) => /^[\w-]{32}$/.test(j.clave) ? env.DB.prepare('SELECT i.dueno, i.viaje id, i.rol, c.correo FROM invitaciones i JOIN cuentas c ON c.id = i.dueno WHERE i.id = ? AND i.vence > ?').bind(await sha(j.clave), ahora()).first() : null;
+const buscarInv = async (env, j) => typeof j.clave === 'string' && /^[\w-]{32}$/.test(j.clave) ? env.DB.prepare('SELECT i.dueno, i.viaje id, i.rol, c.correo FROM invitaciones i JOIN cuentas c ON c.id = i.dueno WHERE i.id = ? AND i.vence > ?').bind(await sha(j.clave), ahora()).first() : null;
 async function verInv(env, s, j) {
   const i = await buscarInv(env, j), r = i && await abrirViaje(env, i); if (!r?.viaje) return json({ error: 'no existe' }, 404);
   return json({ nombre: String(r.viaje.name || '').slice(0, 60), inicio: r.viaje.start, dias: r.viaje.days.length, rol: i.rol, de: s ? i.correo : tapado(i.correo), ...(s?.id === i.dueno ? { mio: i.id } : {}) });
@@ -158,16 +213,17 @@ const borrarCuenta = (env, id) => env.DB.batch([cerrar(env, 'cuenta', id), ...['
 
 /* ---------- entrada única ---------- */
 export async function cuentas(req, env, url) {
-  if (!hayCuentas(env)) return json({ error: 'no existe' }, 404); const p = url.pathname.slice(4), m = req.method, ip = req.headers.get('cf-connecting-ip') || 'x';
+  if (!hayCuentas(env)) return json({ error: 'no existe' }, 404); const p = url.pathname.slice(4), m = req.method;
   const mucho = async (cual, k) => env[cual] && !(await env[cual].limit({ key: k })).success, cambia = m !== 'GET' && m !== 'HEAD'; let j = {};
   if (cambia) { // solo desde esta misma página y con JSON: así otra web no puede actuar por la persona
     if (!mismoSitio(req, url)) return json({ error: 'origen' }, 403); if (!/^application\/json\b/i.test(req.headers.get('content-type') || '')) return json({ error: 'formato' }, 415);
     const raw = await leer(req, MAX.bytes); if (raw == null) return json({ error: 'largo' }, 413); try { j = JSON.parse(raw || '{}'); } catch { return json({ error: 'formato' }, 400); } if (!j || typeof j !== 'object') return json({ error: 'formato' }, 400);
   }
-  if (await mucho('LIMITE_CUENTAS', ip)) return p.startsWith('/entrar') ? ir('/#entrar-espera') : json({ error: 'espera' }, 429);
+  if (await mucho('LIMITE_CUENTAS', red(req)) || (cambia && p.startsWith('/entrar/') && await mucho('LIMITE_CODIGO', red(req)))) return p.startsWith('/entrar/google') ? ir('/#entrar-espera') : json({ error: 'espera' }, 429);
   await tablas(env);
   if (p === '/entrar/google' && m === 'GET') return salidaGoogle(env, url);
   if (p === '/entrar/google/vuelta' && m === 'GET') return vueltaGoogle(req, env, url);
+  if (p.startsWith('/entrar/') && m === 'POST' && hayCorreo(env)) { if (p === '/entrar/correo') return pedirCodigo(req, env, url, j); if (p === '/entrar/codigo') return usarCodigo(req, env, j); }
   if (p === '/cuenta/nueva' && m === 'GET') { const n = await abrir(env, leerCookie(req, 'nueva'), 'nueva'); return json(n ? { correo: n.correo, terminos: TERMINOS } : { vencio: true }); }
   if (p === '/cuenta/crear' && m === 'POST') return crear(req, env, j);
   const s0 = await sesion(req, env), s = s0?.id ? s0 : null;
@@ -175,6 +231,7 @@ export async function cuentas(req, env, url) {
   if (p === '/cuenta/salir' && m === 'POST') { if (s) await (j.todos === true ? cerrar(env, 'cuenta', s.id) : env.DB.prepare('DELETE FROM sesiones WHERE id = ?').bind(s.sesion)).run(); return con(json({ ok: true }), cookie('sesion', '', 0)); }
   if (p === '/invitacion' && m === 'POST') return verInv(env, s, j);
   if (!s) return json({ error: s0?.cerrada ? 'cerrada' : 'sesion' }, 401);
+  if (cambia && await mucho('LIMITE_ESCRIBE', s.id)) return json({ error: 'espera' }, 429); // por persona, aunque cambie de conexión
   if (p === '/invitacion/aceptar' && m === 'POST') return aceptarInv(env, s, j);
   if (p === '/cuenta/borrar' && m === 'POST') { if (j.confirmo !== s.correo) return json({ error: 'confirma' }, 400); await borrarCuenta(env, s.id); return con(json({ ok: true }), cookie('sesion', '', 0)); }
   if (p === '/cuenta/datos' && m === 'GET') return todo(env, s);
@@ -188,7 +245,7 @@ export async function cuentas(req, env, url) {
 // cada semana: sesiones vencidas y cuentas que nadie abre hace dos años, como dice la política
 export async function limpiar(env) {
   if (!hayCuentas(env)) return; await tablas(env); const t = ahora();
-  await env.DB.batch([env.DB.prepare('DELETE FROM sesiones WHERE (vence > 0 AND vence < ?1) OR (vence < 0 AND -vence < ?1 - ?2)').bind(t, CERRADA), env.DB.prepare('DELETE FROM invitaciones WHERE vence < ?').bind(t),
+  await env.DB.batch([env.DB.prepare('DELETE FROM sesiones WHERE (vence > 0 AND vence < ?1) OR (vence < 0 AND -vence < ?1 - ?2)').bind(t, CERRADA), env.DB.prepare('DELETE FROM invitaciones WHERE vence < ?').bind(t), env.DB.prepare('DELETE FROM codigos WHERE pedido < ?').bind(t - DIA),
     env.DB.prepare('DELETE FROM miembros WHERE EXISTS (SELECT 1 FROM viajes v WHERE v.cuenta = miembros.dueno AND v.id = miembros.viaje AND v.datos IS NULL AND v.cambio < ?)').bind(t - 30 * DIA)]);
   for (const c of (await env.DB.prepare('SELECT id FROM cuentas WHERE vista < ? LIMIT 200').bind(ahora() - INACTIVA).all()).results) await borrarCuenta(env, c.id);
 }

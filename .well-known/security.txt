@@ -1,0 +1,4 @@
+# Si encuentras una falla de seguridad, escríbenos por aquí. Gracias por avisar antes de publicarla.
+Contact: https://ruta-nyc.app-ruta.workers.dev/#escribenos
+Expires: 2027-12-27T05:00:00.000Z
+Preferred-Languages: es, en
