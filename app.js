@@ -1,12 +1,12 @@
-import { Router, dist, nyEpoch, CROSS } from './router.js?v=16';
-import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG, drain } from './plan.js?v=16';
-import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=16';
-import { paint } from './mosaic.js?v=16';
-import { mapStyle } from './mapstyle.js?v=16';
-import { only, publicCopy, tripText, tripImage } from './share.js?v=16';
-import { tripPDF } from './pdf.js?v=16';
-import { reviewG, dayState } from './review.js?v=16';
-import { terms, privacy, VIGE } from './legal.js?v=16';
+import { Router, dist, nyEpoch, CROSS } from './router.js?v=17';
+import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG, drain } from './plan.js?v=17';
+import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=17';
+import { paint } from './mosaic.js?v=17';
+import { mapStyle } from './mapstyle.js?v=17';
+import { only, publicCopy, tripText, tripImage } from './share.js?v=17';
+import { tripPDF } from './pdf.js?v=17';
+import { reviewG, dayState } from './review.js?v=17';
+import { terms, privacy, VIGE } from './legal.js?v=17';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -565,11 +565,13 @@ function setBaseTo(p, reorder) {
   change(null, () => { t.base = b; if (reorder) t.days.forEach((d, i) => { const o = PL.optimize(t, i); if (o) { d.stops = o; n++; } }); });
   close(); mt.a = null; toast(`Rutas recalculadas desde ${b.n}.${n ? ` ${n} ${n === 1 ? 'día reordenado' : 'días reordenados'}.` : ''}`, true); drawMap(true);
 }
+// dirección principal de la app. Si se abre desde otra, Mis itinerarios ofrece llevar el viaje a ella
+const moveTo = window.RUTA.principal && new URL(window.RUTA.principal).host !== location.host ? window.RUTA.principal : '';
 function tripsSheet() {
   const L = Object.values(store.trips);
   show('Mis itinerarios', `${L.map(t => `<div class="row"><button class="g" data-a="use" data-id="${h(t.id)}"><b>${h(t.name)}${t.id === store.cur ? ' (abierto)' : ''}</b><small>${dayName(t.start)} a ${dayName(addDays(t.start, t.days.length - 1))}${t.base ? ', ' + h(t.base.n) : ''}</small></button></div>`).join('') || '<p>Todavía no tienes itinerarios.</p>'}
   <div class="btns" style="margin:16px 0"><button class="b p" data-a="new">Crear otro</button><button class="b" data-a="import">Importar</button></div>
-  ${trip() ? `<h3 class="sec">Editar ${h(trip().name)}</h3><form id="tf"><label class="f">Nombre<input id="tf-n" value="${h(trip().name)}" maxlength="60" required></label><button type="button" class="b w" data-a="dates" style="margin-top:14px">Fechas, check in y vuelos</button><div class="two"><label class="f">Terminan a más tardar<input id="tf-till" type="time" value="${hhmm((trip().till ?? 1320) % 1440)}"></label><label class="f">Comidas al día<select id="tf-m">${[0, 1, 2, 3, 4].map(n => `<option${n === (trip().meals ?? 3) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><div class="btns" style="margin-top:14px"><button class="b p">Guardar</button><button type="button" class="b" data-a="dup">Duplicar</button><button type="button" class="b" data-a="file">Descargar copia</button><button type="button" class="b x" data-a="rm-trip">Eliminar</button></div></form>` : ''}<h3 class="sec">Ayuda</h3><div class="btns"><button class="b s" data-a="contact">Escríbenos</button><button class="b s" data-a="terms">Términos de uso</button><button class="b s" data-a="privacy">Privacidad</button></div>`);
+  ${trip() ? `<h3 class="sec">Editar ${h(trip().name)}</h3><form id="tf"><label class="f">Nombre<input id="tf-n" value="${h(trip().name)}" maxlength="60" required></label><button type="button" class="b w" data-a="dates" style="margin-top:14px">Fechas, check in y vuelos</button><div class="two"><label class="f">Terminan a más tardar<input id="tf-till" type="time" value="${hhmm((trip().till ?? 1320) % 1440)}"></label><label class="f">Comidas al día<select id="tf-m">${[0, 1, 2, 3, 4].map(n => `<option${n === (trip().meals ?? 3) ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div><div class="btns" style="margin-top:14px"><button class="b p">Guardar</button><button type="button" class="b" data-a="dup">Duplicar</button><button type="button" class="b" data-a="file">Descargar copia</button><button type="button" class="b x" data-a="rm-trip">Eliminar</button></div></form>${moveTo ? '<h3 class="sec">Dirección nueva</h3><p>La app tiene una dirección nueva. Abre este viaje allá y guárdalo. Aquí también se queda, pero los cambios que hagas en una no pasan a la otra.</p><button class="b p w" style="margin-top:12px" data-a="move">Llevar este viaje</button>' : ''}` : ''}<h3 class="sec">Ayuda</h3><div class="btns"><button class="b s" data-a="contact">Escríbenos</button><button class="b s" data-a="terms">Términos de uso</button><button class="b s" data-a="privacy">Privacidad</button></div>`);
 }
 const datesSheet = () => { const t = trip(); show('Fechas, check in y vuelos', `<form id="dtf">${stayF(t.stay || { ci: 900, co: 660 }, t.start, addDays(t.start, t.days.length - 1))}<p class="muted" style="margin-top:8px">Si acortan el viaje, lo de los días que salen pasa a imperdibles.</p><button class="b p w" style="margin-top:16px;min-height:52px;font-size:17px">Guardar</button></form>`); };
 const hoursSheet = () => { const t = trip(), n = t.days.length, A0 = t.days.map(d => d.at ?? 540), md = L => L.slice().sort((a, b) => L.filter(x => x === b).length - L.filter(x => x === a).length)[0]; show('Horario de cada día', `<form id="hrf"><p>¿De qué hora a qué hora van a estar afuera? Con eso organizo lo que cabe en cada día.</p>${hrAll(A0.filter(x => x === md(A0)).length > 1 ? md(A0) : 540, t.till ?? 1320)}${t.days.map((d, i) => { const x = addDays(t.start, i); return `<div class="qd"><span class="d"><span>${weekday(x, 'short').slice(0, 4)}</span><b>${+x.slice(8)}</b></span><div class="g"><small class="br">${h(d.title || 'Día libre')}</small>${hrIn(x, [d.at ?? 540, PL.till(t, d)], flyOf(t.stay, i, n))}</div></div>`; }).join('')}<label class="ck" style="margin-top:12px"><input type="checkbox" id="hr-fit" checked>Acomodar el itinerario a estas horas</label><button class="b p w" style="margin-top:14px;min-height:52px;font-size:17px">Guardar</button></form>`); };
@@ -825,7 +827,7 @@ const A = {
   'dup-new': () => dupGo(false), 'dup-all': () => dupGo(true),
   'pick-day'(d) { $('#pd').value = d.i; $('#pd').dataset.u = 1; $('#pd').focus({ preventScroll: true }); $$('.dy').forEach(b => b.classList.toggle('p', b.dataset.i === d.i)); fitTx(); },
   quick(d) { const p = hits[+d.h], i = +d.i; if (inTrip(p).length) return dupSheet(p, i); const s = ref(p); return propose(lessSaved(s), i, [(trip().saved || []).find(x => sid(x) === sid(s)) || s], `${p.n} quedó el ${dayOf(i)}`); },
-  legal: () => termsSheet(), terms: () => termsSheet(), privacy: () => privacySheet(), sources: () => sourcesSheet(), contact: d => contactSheet(d.k), credits: () => creditsSheet(), 'sh-pdf': () => pdfSheet(),
+  async move() { location.href = `${moveTo}#v=${await pack(trip())}`; }, legal: () => termsSheet(), terms: () => termsSheet(), privacy: () => privacySheet(), sources: () => sourcesSheet(), contact: d => contactSheet(d.k), credits: () => creditsSheet(), 'sh-pdf': () => pdfSheet(),
   dates: () => datesSheet(), lang: () => langSheet(),
   async 'set-lang'(d) { if ($('#nf')) readDraft($('#nf')); try { await setLang(d.l, true); } catch { return toast('No pude cargar ese idioma. Revisa tu conexión.'); } close(); cache.clear(); render.top = null; relabel(); render(); },
   'nf-back': () => nfStep(-1), 'nf-now'() { const f = $('#nf'); readDraft(f); const e = badForm(f); if (e) return toast(e); draft.how = 'arma'; createTrip(); }, 'nf-blank'() { const f = $('#nf'); readDraft(f); draft.how = 'vacio'; createTrip(); },

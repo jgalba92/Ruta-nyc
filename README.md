@@ -1,6 +1,8 @@
 # Ruta NYC
 
-Planificador de viajes a Nueva York para el celular: https://jgalba92.github.io/Ruta-nyc/
+Planificador de viajes a Nueva York para el celular: https://ruta-nyc.app-ruta.workers.dev/
+
+La dirección anterior, https://jgalba92.github.io/Ruta-nyc/, sigue activa y en Mis itinerarios deja llevar el viaje a la nueva
 
 Pones tu hotel, las fechas, los vuelos y lo que ya tienes reservado, dices qué quieres hacer cada día y la app arma el resto: qué queda cerca, dónde comer y qué pedir, qué metro tomar, en qué dirección y dónde bajar. Puedes crear varios itinerarios, editarlos por día, buscar cualquier lugar y usar planes listos por zona.
 
@@ -48,7 +50,7 @@ En el panel de Cloudflare: Workers & Pages, Create application, conectar GitHub,
 
 ## Google como mapa base
 
-Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave. Si además quieres que el mapa principal sea el de Google, crea una clave de Maps JavaScript API en Google Cloud, restríngela a `https://jgalba92.github.io/*` y sigue los pasos de `config.js`. Ahí mismo puedes poner una clave gratuita de Maps Embed API para que el recuadro con el puntaje de cada lugar use la vía oficial de Google.
+Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave. Si además quieres que el mapa principal sea el de Google, crea una clave de Maps JavaScript API en Google Cloud, restríngela a `https://ruta-nyc.app-ruta.workers.dev/*` y sigue los pasos de `config.js`. Ahí mismo puedes poner una clave gratuita de Maps Embed API para que el recuadro con el puntaje de cada lugar use la vía oficial de Google.
 
 ## Privacidad y seguridad
 

@@ -1,5 +1,5 @@
 // Revisa un itinerario armado y dice qué cambiaría. Cada hallazgo trae su motivo y, cuando se puede, el viaje ya corregido para aplicarlo.
-import { addDays, fmt, dur, real, sunset, HEAVY, drain } from './plan.js?v=16';
+import { addDays, fmt, dur, real, sunset, HEAVY, drain } from './plan.js?v=17';
 
 // lugares al aire libre que de noche pierden la gracia
 export const DARK = new Set(['little', 'washsq', 'battery', 'prospect', 'cpsouth', 'bethesda', 'bow', 'belvedere', 'coney', 'parachute', 'strawberry', 'statue']);
