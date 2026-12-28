@@ -32,7 +32,7 @@ Todo corre en el navegador. En Cloudflare, los viajes se guardan en el perfil de
 | `worker/cuentas.js` | Perfiles: entrar con Google o con un código por correo, viajes cifrados e invitaciones |
 | `worker/vigia.js` | Cuenta señales de ataque y le avisa al dueño |
 | `entrar.html`, `entrar.js` | Página del código por correo |
-| `.github/vigila.mjs` | Revisa cada hora la app publicada desde afuera |
+| `.github/vigila.mjs` | Revisa la app publicada desde afuera |
 | `wrangler.jsonc` | Configuración de Cloudflare |
 | `_headers` | Protecciones que Cloudflare agrega a cada respuesta |
 | `.assetsignore` | Archivos del repositorio que no se publican |
@@ -84,7 +84,7 @@ Cómo funciona:
 
 ## Vigilancia y avisos
 
-**Desde afuera, cada hora.** `.github/workflows/vigila.yml` revisa que la app responda, que cada archivo publicado sea idéntico al del repositorio, que las protecciones sigan puestas, que no haya archivos privados a la vista y que las librerías no tengan fallas conocidas. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le escribe al correo. No hay que configurar nada.
+**Desde afuera, varias veces al día.** `.github/workflows/vigila.yml` revisa que la app responda, que cada archivo publicado sea idéntico al del repositorio, que las protecciones sigan puestas, que no haya archivos privados a la vista y que las librerías no tengan fallas conocidas. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le escribe al correo. No hay que configurar nada. Está pedida cada media hora, pero GitHub no garantiza los turnos y puede atrasarse horas: si urge, pestaña Actions, Vigilancia, Run workflow.
 
 **Desde adentro, cada 10 minutos.** `worker/vigia.js` suma señales de ataque: demasiadas solicitudes, entradas falsas con Google, códigos adivinados, intentos de abrir viajes ajenos, otras páginas que se hacen pasar por la app, robots que buscan archivos secretos, errores internos, perfiles creados en masa y base casi llena. Guarda cuántas hubo y a qué hora, nunca de quién. Avisa una vez cada 6 horas por tipo y manda un resumen los lunes. Los avisos salen por:
 

@@ -1,6 +1,6 @@
 // Términos de uso y política de privacidad. Cada párrafo se traduce completo desde data/en.json, pt.json y fr.json.
 // Al cambiar algo importante, cambia la fecha y avísalo en la app antes de que aplique.
-export const VIGE = '2026-12-27';
+export const VIGE = '2026-12-28';
 
 // cuentas: si en esta dirección se puede crear perfil. La versión que acepta la persona está en worker/cuentas.js
 export const terms = ({ cuentas } = {}) => [

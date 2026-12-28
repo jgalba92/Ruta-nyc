@@ -1,6 +1,6 @@
 // Entrar con un código por correo, para quien no usa Google. Todo se decide en el servidor (worker/cuentas.js):
 // esta página solo pide el correo, pasa el control contra robots y recibe el código.
-import { lang, setLang, firstLang, tr, watch } from './i18n.js?v=17';
+import { lang, setLang, firstLang, tr, watch } from './i18n.js?v=18';
 const R = document.querySelector('#ent'), $ = s => R.querySelector(s), volver = '<a class="b w" href="./">Volver</a>', h = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const MAL = {
   correo: 'Revisa el correo, algo no está bien escrito.', persona: 'No pude confirmar que eres una persona. Intenta otra vez.', espera: 'Ya te enviamos un código hace poco. Espera un minuto y revisa también el correo no deseado.',

@@ -1,13 +1,13 @@
-import { Router, dist, nyEpoch, CROSS } from './router.js?v=17';
-import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG, drain } from './plan.js?v=17';
-import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=17';
-import { paint } from './mosaic.js?v=17';
-import { mapStyle } from './mapstyle.js?v=17';
-import { only, publicCopy, tripText, tripImage } from './share.js?v=17';
-import { tripPDF } from './pdf.js?v=17';
-import { reviewG, dayState } from './review.js?v=17';
-import { terms, privacy, VIGE } from './legal.js?v=17';
-import { Cuenta } from './cuenta.js?v=17';
+import { Router, dist, nyEpoch, CROSS } from './router.js?v=18';
+import { Planner, addDays, dow, fmt, dur, DOW, MEAL, pack, unpack, okDate, diffDays, applyStay, real, AIR, cost, RNG, drain } from './plan.js?v=18';
+import { LANGS, lang, setLang, firstLang, tr, watch, weekday, shortDate, range } from './i18n.js?v=18';
+import { paint } from './mosaic.js?v=18';
+import { mapStyle } from './mapstyle.js?v=18';
+import { only, publicCopy, tripText, tripImage } from './share.js?v=18';
+import { tripPDF } from './pdf.js?v=18';
+import { reviewG, dayState } from './review.js?v=18';
+import { terms, privacy, VIGE } from './legal.js?v=18';
+import { Cuenta } from './cuenta.js?v=18';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

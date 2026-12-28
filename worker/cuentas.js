@@ -9,7 +9,7 @@
 // El código por correo pide además: el enlace CORREO (wrangler.jsonc), CORREO_DE, TURNSTILE_SITIO y TURNSTILE (tipo Secret).
 import { json, leer, mismoSitio, red } from './comun.js';
 
-export const TERMINOS = '2026-12-27'; // versión que acepta quien crea la cuenta. Va con VIGE de legal.js
+export const TERMINOS = '2026-12-28'; // versión que acepta quien crea la cuenta. Va con VIGE de legal.js
 const DIA = 86400, SESION = 60 * DIA, INACTIVA = 730 * DIA, CERRADA = 90 * DIA, INVITA = 7 * DIA, MAX = { viajes: 40, bytes: 60000, cuentasDia: 500, personas: 12, invitaciones: 20, sesiones: 20, codigosDia: 100, codigosCorreo: 4, intentos: 5 }, ANO = 365 * DIA, CODIGO = 600;
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k), enc = new TextEncoder(), dec = new TextDecoder(), ahora = () => Math.floor(Date.now() / 1000);
 const b64 = b => btoa(Array.from(new Uint8Array(b), x => String.fromCharCode(x)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
