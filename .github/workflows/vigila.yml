@@ -1,10 +1,15 @@
 # Cada hora revisa la app publicada. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le manda un correo.
-# Cuando se arregla, cierra el issue. Para apagarla: pestaña Actions, Vigilancia, menú de tres puntos, Disable workflow.
+# Cuando se arregla, cierra el issue. Para probar el aviso: Run workflow con la casilla de prueba. Para apagarla: pestaña Actions, Vigilancia, menú de tres puntos, Disable workflow.
 name: Vigilancia
 on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      prueba:
+        description: Enviar un aviso de prueba
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths: ['.github/workflows/vigila.yml', '.github/vigila.mjs']
@@ -26,6 +31,7 @@ jobs:
         id: r
         env:
           SITIO: https://ruta-nyc.app-ruta.workers.dev/
+          PRUEBA: "true"
         run: |
           if node .github/vigila.mjs > salida.txt 2>&1; then echo 'bien=si' >> "$GITHUB_OUTPUT"; else echo 'bien=no' >> "$GITHUB_OUTPUT"; fi
           cat salida.txt
@@ -37,7 +43,7 @@ jobs:
           BIEN: ${{ steps.r.outputs.bien }}
         run: |
           T='Alerta: revisa la app publicada'
-          N=$(gh issue list --state open --author 'app/github-actions' --json number,title --jq ".[] | select(.title == \"$T\") | .number" | head -1)
+          N=$(gh issue list --state open --app github-actions --json number,title --jq ".[] | select(.title == \"$T\") | .number" | head -1)
           if [ "$BIEN" = si ]; then
             if [ -n "$N" ]; then gh issue close "$N" --comment 'Ya está todo bien otra vez.'; fi
           elif [ -z "$N" ]; then
