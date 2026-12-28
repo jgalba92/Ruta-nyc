@@ -1,5 +1,5 @@
 // Vigilancia desde afuera: revisa la app publicada como la vería cualquiera y avisa si algo no cuadra.
-// Lo corre .github/workflows/vigila.yml cada hora. Sale con error si encuentra un problema.
+// Lo corre .github/workflows/vigila.yml varias veces al día. Sale con error si encuentra un problema.
 import { readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const S = process.env.SITIO, hash = b => createHash('sha256').update(b).digest('hex'), espera = s => new Promise(r => setTimeout(r, s * 1000));

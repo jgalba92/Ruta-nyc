@@ -1,9 +1,9 @@
-# Cada hora revisa la app publicada. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le manda un correo.
+# Revisa la app publicada. Se pide cada media hora, pero GitHub atrasa o se salta turnos: en la práctica corre algunas veces al día. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le manda un correo.
 # Cuando se arregla, cierra el issue. Para probar el aviso: Run workflow con la casilla de prueba. Para apagarla: pestaña Actions, Vigilancia, menú de tres puntos, Disable workflow.
 name: Vigilancia
 on:
   schedule:
-    - cron: '23 * * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
     inputs:
       prueba:
@@ -47,6 +47,6 @@ jobs:
           if [ "$BIEN" = si ]; then
             for n in $N; do gh issue close "$n" --comment 'Ya está todo bien otra vez.'; done
           elif [ -z "$N" ]; then
-            { echo "@$DUENO la revisión de cada hora encontró esto:"; echo; cat salida.txt; echo; echo 'Si no hiciste ningún cambio, entra a Cloudflare y a GitHub, mira quién hizo la última publicación y cambia tus claves.'; } > cuerpo.md
+            { echo "@$DUENO la revisión automática encontró esto:"; echo; cat salida.txt; echo; echo 'Si no hiciste ningún cambio, entra a Cloudflare y a GitHub, mira quién hizo la última publicación y cambia tus claves.'; } > cuerpo.md
             gh issue create --title "$T" --body-file cuerpo.md
           fi
