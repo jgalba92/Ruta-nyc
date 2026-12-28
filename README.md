@@ -8,7 +8,7 @@ Pones tu hotel, las fechas, los vuelos y lo que ya tienes reservado, dices qué 
 
 ## Cómo funciona
 
-Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Lo único que usa un servidor es el formulario **Escríbenos**, y solo en la versión de Cloudflare. Para pasarle uno a alguien se usa **Compartir**: el enlace lleva el itinerario adentro. Se puede mandar el viaje completo o un solo día, por WhatsApp, como PDF, como texto o como imagen.
+Todo corre en el navegador. En Cloudflare, los viajes se guardan en el perfil de cada persona y el teléfono solo lleva una copia para usar sin internet mientras la sesión está abierta. En GitHub Pages no hay perfiles y los itinerarios se guardan en cada teléfono. Para pasarle uno a alguien se usa **Compartir**: el enlace lleva el itinerario adentro. Se puede mandar el viaje completo o un solo día, por WhatsApp, como PDF, como texto o como imagen.
 
 | Archivo | Qué hace |
 | --- | --- |
@@ -27,9 +27,9 @@ Todo corre en el navegador y los itinerarios se guardan en cada teléfono. Lo ú
 | `data/osm.json` | Hoteles, comida y atracciones de OpenStreetMap para buscar sin conexión |
 | `legal.js` | Términos de uso y política de privacidad |
 | `config.js` | Claves opcionales de Google, conteo de visitas y datos de quien responde por la app |
-| `cuenta.js` | Mantiene iguales los viajes de quien entra a su cuenta |
+| `cuenta.js` | Mantiene iguales el perfil y los teléfonos, y une los cambios de varias personas |
 | `worker/index.js` | Recibe los mensajes de Escríbenos en Cloudflare |
-| `worker/cuentas.js` | Entrar con Google, sesiones y viajes cifrados |
+| `worker/cuentas.js` | Perfiles: entrar con Google, viajes cifrados e invitaciones |
 | `wrangler.jsonc` | Configuración de Cloudflare |
 | `_headers` | Protecciones que Cloudflare agrega a cada respuesta |
 | `.assetsignore` | Archivos del repositorio que no se publican |
@@ -50,9 +50,9 @@ En el panel de Cloudflare: Workers & Pages, Create application, conectar GitHub,
 - **Correo de contacto:** al llenar `legal` en `config.js` la política muestra quién responde y el formulario empieza a pedir correo, con autorización.
 - **Probar en el computador:** `npm ci` y `npx wrangler dev`.
 
-## Activar las cuentas
+## Activar los perfiles
 
-Están apagadas hasta que existan estas tres cosas. Sin ellas la app no muestra nada de cuentas.
+Están apagadas hasta que existan estas tres cosas. Sin ellas la app no muestra nada de perfiles y guarda en el teléfono.
 
 1. **Responsable:** nombre y correo en `legal` de `config.js`.
 2. **Google:** en Google Cloud, un cliente OAuth de tipo aplicación web con la dirección de retorno `https://TU-DIRECCION/api/entrar/google/vuelta` y solo los permisos `openid` y `email`.
@@ -60,7 +60,13 @@ Están apagadas hasta que existan estas tres cosas. Sin ellas la app no muestra 
 
 Antes de activarlas, pon la fecha real en `VIGE` (`legal.js`) y la misma en `TERMINOS` (`worker/cuentas.js`). Al cambiar de dominio se agrega la nueva dirección de retorno en Google.
 
-Cómo funciona: no hay contraseñas propias. La sesión es una cookie que la página no puede leer y en la base solo queda su huella. Cada viaje lleva un número de versión, así un teléfono nunca pisa lo que cambió otro; si los dos editaron a la vez, quedan las dos versiones.
+Cómo funciona:
+
+- **Sin contraseñas propias.** La sesión es una cookie que la página no puede leer y en la base solo queda su huella.
+- **Sin perfil** el viaje dura mientras la página esté abierta. Los que ya estaban en un teléfono antes de los perfiles se quedan ahí hasta que la persona cree el suyo.
+- **Versiones.** Un teléfono nunca pisa lo que cambió otro. Si dos personas cambian días distintos, se unen los cambios. Si tocaron lo mismo, quedan las dos versiones.
+- **Compartir.** El dueño crea una invitación, para cambiar o solo ver, que sirve por 7 días y viaja en la parte del enlace que no llega al servidor. Cada invitado ve el viaje con un número propio. El dueño puede cambiar permisos, quitar personas y desactivar invitaciones.
+- **Borrar.** El dueño elimina el viaje para todos. Quien fue invitado solo sale. Al borrar el perfil se van sus viajes, también de los perfiles de los demás.
 
 ## Google como mapa base
 
@@ -68,7 +74,7 @@ Cada lugar y cada trayecto ya se abre en Google Maps dentro de la app, sin clave
 
 ## Privacidad y seguridad
 
-- El itinerario vive en el teléfono y en los enlaces que cada quien comparte. Nunca llega a la base de datos. El enlace no va cifrado: quien lo tenga ve hotel, fechas y notas. Para mandarlo a alguien que no viaja contigo usa la opción **Otra persona**, que quita esos datos.
+- Sin perfil, el itinerario vive en el navegador y en los enlaces que cada quien comparte. Con perfil, llega cifrado a la base de datos. El enlace no va cifrado: quien lo tenga ve hotel, fechas y notas. Para mandarlo a alguien que no viaja contigo usa la opción **Otra persona**, que quita esos datos.
 - La parte del enlace que lleva el itinerario va después de `#`, así que el navegador no la envía a ningún servidor.
 - Todo lo que llega por un enlace, un archivo o una búsqueda se valida y se muestra como texto. Una política de contenido (CSP) impide ejecutar código ajeno y limita las conexiones a los servicios que usa la app.
 - Salen a terceros: lo que se busca con "Buscar en internet" (Photon o Nominatim), las direcciones con número (NYC GeoSearch), el nombre del lugar que se abre (Google Maps y Wikipedia) y la zona del mapa que se mira (OpenFreeMap).

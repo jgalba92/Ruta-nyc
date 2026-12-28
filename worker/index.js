@@ -28,7 +28,7 @@ export default {
     try {
       if (url.pathname === '/api/estado' && req.method === 'GET') return json({ mensajes: !!env.DB, cuentas: hayCuentas(env) });
       if (url.pathname === '/api/mensaje') return req.method === 'POST' && env.DB ? await mensaje(req, env, url) : json({ error: 'metodo' }, 405);
-      if (/^\/api\/(entrar|cuenta|viajes)(\/|$)/.test(url.pathname)) return await cuentas(req, env, url);
+      if (/^\/api\/(entrar|cuenta|viajes|invitacion)(\/|$)/.test(url.pathname)) return await cuentas(req, env, url);
     } catch (e) { console.error(url.pathname.split('/')[2], e?.message); return json({ error: 'interno' }, 500); }
     return json({ error: 'no existe' }, 404);
   },
