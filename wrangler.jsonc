@@ -1,7 +1,7 @@
 {
   // Publicación en Cloudflare. Cada cambio en main se publica solo.
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "rutas",
+  "name": "ruta-nyc",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-17",
   "workers_dev": true,
