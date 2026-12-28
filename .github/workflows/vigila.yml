@@ -1,0 +1,43 @@
+# Cada hora revisa la app publicada. Si algo no cuadra abre un issue que menciona al dueño, y GitHub le manda un correo.
+# Cuando se arregla, cierra el issue. Para apagarla: pestaña Actions, Vigilancia, menú de tres puntos, Disable workflow.
+name: Vigilancia
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/vigila.yml', '.github/vigila.mjs']
+permissions:
+  contents: read
+  issues: write
+concurrency: vigilancia
+jobs:
+  vigila:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Revisar la app publicada
+        id: r
+        env:
+          SITIO: https://ruta-nyc.app-ruta.workers.dev/
+        run: |
+          if node .github/vigila.mjs > salida.txt 2>&1; then echo 'bien=si' >> "$GITHUB_OUTPUT"; else echo 'bien=no' >> "$GITHUB_OUTPUT"; fi
+          cat salida.txt
+      - name: Avisar o cerrar el aviso
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DUENO: ${{ github.repository_owner }}
+          BIEN: ${{ steps.r.outputs.bien }}
+        run: |
+          T='Alerta: revisa la app publicada'
+          N=$(gh issue list --state open --author 'app/github-actions' --json number,title --jq ".[] | select(.title == \"$T\") | .number" | head -1)
+          if [ "$BIEN" = si ]; then
+            if [ -n "$N" ]; then gh issue close "$N" --comment 'Ya está todo bien otra vez.'; fi
+          elif [ -z "$N" ]; then
+            { echo "@$DUENO la revisión de cada hora encontró esto:"; echo; cat salida.txt; echo; echo 'Si no hiciste ningún cambio, entra a Cloudflare y a GitHub, mira quién hizo la última publicación y cambia tus claves.'; } > cuerpo.md
+            gh issue create --title "$T" --body-file cuerpo.md
+          fi
