@@ -43,9 +43,9 @@ jobs:
           BIEN: ${{ steps.r.outputs.bien }}
         run: |
           T='Alerta: revisa la app publicada'
-          N=$(gh issue list --state open --app github-actions --json number,title --jq ".[] | select(.title == \"$T\") | .number" | head -1)
+          N=$(gh api "repos/$GH_REPO/issues?state=open&per_page=100" --jq ".[] | select(.title == \"$T\" and .user.login == \"github-actions[bot]\") | .number")
           if [ "$BIEN" = si ]; then
-            if [ -n "$N" ]; then gh issue close "$N" --comment 'Ya está todo bien otra vez.'; fi
+            for n in $N; do gh issue close "$n" --comment 'Ya está todo bien otra vez.'; done
           elif [ -z "$N" ]; then
             { echo "@$DUENO la revisión de cada hora encontró esto:"; echo; cat salida.txt; echo; echo 'Si no hiciste ningún cambio, entra a Cloudflare y a GitHub, mira quién hizo la última publicación y cambia tus claves.'; } > cuerpo.md
             gh issue create --title "$T" --body-file cuerpo.md
